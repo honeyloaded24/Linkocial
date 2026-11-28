@@ -271,6 +271,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/providers/pricing/sync', [AdminController::class, 'hqExecuteProviderSync'])->name('hq.providers.pricing.sync');
 
         Route::get('/virtual-numbers', [\App\Http\Controllers\AdminVirtualNumberController::class, 'index'])->name('hq.virtual-numbers');
+        Route::get('/virtual-numbers/daisysms-webhook-url', [\App\Http\Controllers\DaisySmsWebhookController::class, 'showWebhookUrl'])->name('hq.virtual-numbers.daisysms-webhook-url');
         Route::get('/virtual-numbers/pricing', [\App\Http\Controllers\AdminVirtualNumberController::class, 'pricing'])->name('hq.virtual-numbers.pricing');
         Route::post('/virtual-numbers/pricing', [\App\Http\Controllers\AdminVirtualNumberController::class, 'updatePricing'])->name('hq.virtual-numbers.pricing.update');
         Route::post('/virtual-numbers/daisysms-key', [\App\Http\Controllers\AdminVirtualNumberController::class, 'updateDaisySmsKey'])->name('hq.virtual-numbers.daisysms-key.update');
