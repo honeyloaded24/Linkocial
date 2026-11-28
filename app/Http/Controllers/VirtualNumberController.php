@@ -1155,6 +1155,14 @@ class VirtualNumberController extends Controller
                 $phoneNumber = str_starts_with($providerPhoneNumber, '+')
                     ? '+' . $phoneDigits
                     : ($phoneDigits !== '' ? '+' . $phoneDigits : '');
+            } elseif ($server === 'server4') {
+                // DaisySMS can return a US/Canada number with its country prefix
+                // already included but without a leading '+'. Normalize to E.164
+                // and never prepend the +1 twice.
+                $phoneNumber = $this->normalizeDaisyPhoneNumber(
+                    $providerPhoneNumber,
+                    (string) ($buyResponse['cc'] ?? '')
+                );
             } else {
                 $phoneNumber = str_starts_with($providerPhoneNumber, '+')
                     ? $providerPhoneNumber
@@ -2096,6 +2104,32 @@ class VirtualNumberController extends Controller
             Log::warning("Provider catalogue refresh failed for {$country} on {$server}; attempting last known catalogue.", ['error' => $e->getMessage()]);
         }
         return Cache::get($cacheKey . '_stale', []);
+    }
+
+    /**
+     * Normalize DaisySMS US/Canada numbers to E.164 without duplicating +1.
+     */
+    protected function normalizeDaisyPhoneNumber(string $phone, string $countryCode): string
+    {
+        $digits = preg_replace('/\\D+/', '', $phone) ?? '';
+        $countryCode = preg_replace('/\\D+/', '', $countryCode) ?? '';
+
+        if ($digits === '') {
+            return '';
+        }
+
+        // US and Canadian E.164 numbers contain 11 digits including country
+        // code. DaisySMS sometimes returns an extra leading country digit.
+        if ($countryCode !== '' && str_starts_with($digits, $countryCode . $countryCode)
+            && strlen($digits) > 11) {
+            $digits = substr($digits, strlen($countryCode));
+        }
+
+        if ($countryCode !== '' && !str_starts_with($digits, $countryCode)) {
+            $digits = $countryCode . $digits;
+        }
+
+        return '+' . $digits;
     }
 
     /**
