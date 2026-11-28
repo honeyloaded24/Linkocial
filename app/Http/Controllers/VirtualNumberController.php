@@ -1302,6 +1302,20 @@ class VirtualNumberController extends Controller
 
                 DB::commit();
 
+                if ($server === 'server4' && $apiOrderId) {
+                    try {
+                        app(\\App\\Services\\DaisySmsWebhookProcessor::class)
+                            ->processForActivation((string) $apiOrderId);
+                        $lockedOrder->refresh();
+                    } catch (\\Throwable $webhookError) {
+                        Log::warning('Unable to process an early DaisySMS webhook after purchase persistence.', [
+                            'order_id' => $lockedOrder->id,
+                            'activation_id' => (string) $apiOrderId,
+                            'error' => $webhookError->getMessage(),
+                        ]);
+                    }
+                }
+
                 return response()->json([
                     'success' => true,
                     'order' => $lockedOrder
@@ -1461,35 +1475,13 @@ class VirtualNumberController extends Controller
                 $extraStatus = (int) ($extraCheck['status'] ?? 1);
 
                 if ($extraStatus === 3) {
-                    $extraCode = $extraCheck['sms_code'] ?? $extraCheck['sms'] ?? $extraCheck['code'] ?? '';
-                    $extraText = $extraCheck['full_sms'] ?? $extraCheck['sms_text'] ?? $extraCode;
-                    if (is_array($extraCode)) $extraCode = $extraCode['code'] ?? $extraCode['sms'] ?? '';
-                    $extraCode = trim((string) $extraCode);
-                    $extraText = is_scalar($extraText) ? trim((string) $extraText) : '';
-                    if ($extraCode === '' && $extraText !== '') {
-                        $decoded = trim(strip_tags(html_entity_decode($extraText, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-                        if (preg_match('/(?:code|otp|verification)\\D{0,50}(\\d{3,10})/i', $decoded, $matches)
-                            || preg_match('/\\b\\d{3,10}\\b/', $decoded, $matches)) {
-                            $extraCode = $matches[1] ?? $matches[0] ?? '';
-                        }
-                    }
-                    if ($extraCode !== '') {
-                        DB::transaction(function () use ($order, $extraCode, $extraText) {
-                            $locked = VirtualNumberOrder::whereKey($order->id)->lockForUpdate()->first();
-                            if ($locked && empty($locked->daisy_extra_sms_code)) {
-                                $locked->update([
-                                    'daisy_extra_sms_code' => $extraCode,
-                                    'daisy_extra_sms_text' => $extraText !== '' ? $extraText : $extraCode,
-                                    'daisy_extra_activation_status' => 'received',
-                                ]);
-                            }
-                        });
-                    }
+                    // DaisySMS getStatus has no receivedAt timestamp. Only its webhook
+                    // can safely confirm that this SMS arrived after this activation.
+                    Log::info('DaisySMS extra activation reports SMS; awaiting timestamped webhook.', [
+                        'order_id' => $order->id,
+                        'activation_id' => $order->daisy_extra_activation_id,
+                    ]);
                 } elseif (in_array($extraStatus, [2, 5, 6], true)) {
-                    VirtualNumberOrder::whereKey($order->id)
-                        ->whereNull('daisy_extra_sms_code')
-                        ->update(['daisy_extra_activation_status' => 'failed']);
-                } else {
                     VirtualNumberOrder::whereKey($order->id)->update([
                         'daisy_extra_activation_status' => $order->daisy_extra_activation_status === 'waiting' ? 'waiting' : 'ready',
                     ]);
@@ -1512,7 +1504,14 @@ class VirtualNumberController extends Controller
             $checkData = $provider->checkOrder($order->api_order_id);
             $status = isset($checkData['status']) ? (int) $checkData['status'] : 1;
 
-            if ($status === 3) {
+            if ($status === 3 && ($order->provider_key ?? null) === 'daisysms') {
+                // DaisySMS STATUS_OK contains no arrival timestamp. Do not expose
+                // it until the matching webhook proves it arrived after purchase.
+                Log::info('DaisySMS activation reports SMS; awaiting timestamped webhook.', [
+                    'order_id' => $order->id,
+                    'activation_id' => $order->api_order_id,
+                ]);
+            } elseif ($status === 3) {
                 $smsCode = $checkData['sms'] ?? $checkData['sms_code'] ?? $checkData['code'] ?? '';
                 $fullSms = $checkData['full_sms'] ?? $checkData['sms_text'] ?? $smsCode;
                 if (is_array($smsCode)) $smsCode = $smsCode['code'] ?? $smsCode['sms'] ?? '';
