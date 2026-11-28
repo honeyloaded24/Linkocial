@@ -2111,8 +2111,8 @@ class VirtualNumberController extends Controller
      */
     protected function normalizeDaisyPhoneNumber(string $phone, string $countryCode): string
     {
-        $digits = preg_replace('/\\D+/', '', $phone) ?? '';
-        $countryCode = preg_replace('/\\D+/', '', $countryCode) ?? '';
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        $countryCode = preg_replace('/\D+/', '', $countryCode) ?? '';
 
         if ($digits === '') {
             return '';
