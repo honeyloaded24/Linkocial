@@ -1808,6 +1808,14 @@ class VirtualNumberController extends Controller
             $provider = $this->getOrderProvider($order);
             $resendData = $provider->resendOrder($order->api_order_id);
 
+            if (($order->provider_key ?? null) === 'smsbower') {
+                Log::info('SMSBower confirmed reuse request.', [
+                    'order_id' => $order->id,
+                    'activation_id' => (string) $order->api_order_id,
+                    'provider_message' => $resendData['message'] ?? null,
+                ]);
+            }
+
             $updated = DB::transaction(function () use ($order) {
                 $lockedOrder = VirtualNumberOrder::where('id', $order->id)->lockForUpdate()->first();
                 if (!$lockedOrder || !in_array($lockedOrder->status, ['received', 'pending'], true)) {
