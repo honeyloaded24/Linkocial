@@ -51,7 +51,7 @@ class VirtualNumberOrder extends Model
 
     protected $hidden = ['provider_key'];
 
-    protected $appends = ['supports_resend', 'resend_fee_notice'];
+    protected $appends = ['supports_resend', 'resend_fee_notice', 'resend_fee_label'];
 
     public function getSupportsResendAttribute(): bool
     {
@@ -60,15 +60,25 @@ class VirtualNumberOrder extends Model
 
     public function getResendFeeLabelAttribute(): string
     {
-        return ($this->provider_key ?? null) === 'daisysms'
-            ? 'Request Additional SMS · $0.20 converted'
-            : 'Resend Code / Reuse';
+        if (($this->provider_key ?? null) !== 'daisysms') {
+            return 'Resend Code / Reuse';
+        }
+
+        $rate = 1500.0;
+        try {
+            $rate = (float) app(\\App\\Services\\ProductPricingService::class)
+                ->getFixRate(\\App\\Services\\ProductPricingService::PRODUCT_VIRTUAL_NUMBERS);
+        } catch (\\Throwable $e) {
+            $rate = (float) Setting::get('provider_usd_rate', 1500.0);
+        }
+
+        return '₦' . number_format(0.20 * max(1.0, $rate), 2);
     }
 
     public function getResendFeeNoticeAttribute(): ?string
     {
         return ($this->provider_key ?? null) === 'daisysms'
-            ? 'USD $0.20 converted to your wallet currency is deducted when you request another SMS.'
+            ? $this->resend_fee_label . ' (USD $0.20 at the current Virtual Numbers exchange rate) is deducted when you request another SMS.'
             : null;
     }
 
