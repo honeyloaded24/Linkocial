@@ -20,6 +20,7 @@ class DaisySmsPhoneNumberNormalizationTest extends TestCase
     public function test_it_does_not_duplicate_a_country_prefix_already_returned_by_daisy(): void
     {
         $this->assertSame('+17579996569', $this->normalize('117579996569', '1'));
+        $this->assertSame('+17579996569', $this->normalize('17579996569', '1'));
         $this->assertSame('+17579996569', $this->normalize('+17579996569', '1'));
     }
 
