@@ -28,6 +28,8 @@ Route::middleware(['auth:sanctum', 'verified'])->group(function () {
 Route::post('/webhooks/korapay', [PaymentController::class, 'korapayWebhook']);
 Route::post('/webhooks/billstack', [PaymentController::class, 'billstackWebhook']);
 Route::post('/webhooks/vtu', [\App\Http\Controllers\Api\VtuWebhookController::class, 'handle']);
+Route::post('/webhooks/daisysms', [\\App\\Http\\Controllers\\DaisySmsWebhookController::class, 'handle'])
+    ->middleware('throttle:120,1');
 
 // Standard SMM Reseller API (v1 & root /api) - Rate Limited & Public
 Route::middleware('throttle:api')->group(function () {
