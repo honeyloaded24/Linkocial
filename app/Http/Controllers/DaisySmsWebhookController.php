@@ -11,12 +11,28 @@ use Illuminate\Validation\ValidationException;
 
 class DaisySmsWebhookController extends Controller
 {
-    public function handle(Request $request, DaisySmsWebhookProcessor $processor)
+    protected function webhookToken(): string
     {
+        return hash_hmac('sha256', 'linkocial-daisysms-webhook', (string) config('app.key'));
+    }
+
+    public function showWebhookUrl()
+    {
+        return response()->json([
+            'webhook_url' => url('/api/webhooks/daisysms/' . $this->webhookToken()),
+            'provider' => 'DaisySMS',
+        ]);
+    }
+
+    public function handle(Request $request, string $token, DaisySmsWebhookProcessor $processor)
+    {
+        if (!hash_equals($this->webhookToken(), $token)) {
+            return response()->json(['error' => 'Unauthorized webhook.'], 404);
+        }
         try {
             $data = $request->validate([
-                'activationId' => ['required', 'string', 'max:128'],
-                'messageId' => ['required', 'string', 'max:128'],
+                'activationId' => ['required', 'integer', 'min:1'],
+                'messageId' => ['required', 'integer', 'min:1'],
                 'service' => ['nullable', 'string', 'max:64'],
                 'text' => ['nullable', 'string', 'max:10000'],
                 'code' => ['nullable', 'string', 'max:64'],
@@ -30,8 +46,8 @@ class DaisySmsWebhookController extends Controller
         $receivedAt = Carbon::createFromFormat('Y-m-d H:i:s', $data['receivedAt'], 'UTC');
 
         $inserted = DB::table('daisy_sms_webhook_events')->insertOrIgnore([
-            'activation_id' => $data['activationId'],
-            'message_id' => $data['messageId'],
+            'activation_id' => (string) $data['activationId'],
+            'message_id' => (string) $data['messageId'],
             'service' => $data['service'] ?? null,
             'sms_text' => $data['text'] ?? null,
             'sms_code' => isset($data['code']) ? trim($data['code']) : null,
@@ -43,8 +59,8 @@ class DaisySmsWebhookController extends Controller
 
         if ($inserted) {
             $event = DB::table('daisy_sms_webhook_events')
-                ->where('activation_id', $data['activationId'])
-                ->where('message_id', $data['messageId'])
+                ->where('activation_id', (string) $data['activationId'])
+                ->where('message_id', (string) $data['messageId'])
                 ->first();
 
             if ($event) {
