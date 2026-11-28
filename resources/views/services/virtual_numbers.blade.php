@@ -778,8 +778,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (resendBtn && cardNode.dataset.supportsResend !== '0') {
             resendBtn.classList.remove('d-none');
             resendBtn.disabled = false;
-            resendBtn.innerHTML = resendBtn.title && resendBtn.title.includes('USD $0.20')
-                ? '<i class="fa-solid fa-rotate-right me-1"></i> Request Another SMS · $0.20 converted'
+            resendBtn.innerHTML = resendBtn.title
+                ? '<i class="fa-solid fa-rotate-right me-1"></i> Request Another SMS · ' + resendBtn.title
                 : '<i class="fa-solid fa-rotate-right me-1"></i> Resend Code / Reuse';
         }
         
@@ -890,8 +890,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (order.resend_fee_notice) {
             const feeButton = card.querySelector('.resend-btn');
             if (feeButton) {
-                feeButton.title = order.resend_fee_notice;
-                feeButton.innerHTML = '<i class="fa-solid fa-rotate-right me-1"></i> Request Another SMS · $0.20 converted';
+                feeButton.title = order.resend_fee_label || 'USD $0.20 converted';
+                feeButton.innerHTML = '<i class="fa-solid fa-rotate-right me-1"></i> Request Another SMS · ' + feeButton.title;
             }
         }
 
@@ -1058,8 +1058,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
                     if (data.error) {
                         btn.disabled = false;
-                        btn.innerHTML = btn.title && btn.title.includes('USD $0.20')
-                            ? '<i class="fa-solid fa-rotate-right me-1"></i> Request Another SMS · $0.20 converted'
+                        btn.innerHTML = btn.title
+                            ? '<i class="fa-solid fa-rotate-right me-1"></i> Request Another SMS · ' + btn.title
                             : '<i class="fa-solid fa-rotate-right me-1"></i> Resend Code / Reuse';
                         alertBox.textContent = data.error;
                         alertBox.classList.remove('d-none');
