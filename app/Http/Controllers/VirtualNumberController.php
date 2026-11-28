@@ -1482,6 +1482,10 @@ class VirtualNumberController extends Controller
                         'activation_id' => $order->daisy_extra_activation_id,
                     ]);
                 } elseif (in_array($extraStatus, [2, 5, 6], true)) {
+                    VirtualNumberOrder::whereKey($order->id)
+                        ->whereNull('daisy_extra_sms_code')
+                        ->update(['daisy_extra_activation_status' => 'failed']);
+                } else {
                     VirtualNumberOrder::whereKey($order->id)->update([
                         'daisy_extra_activation_status' => $order->daisy_extra_activation_status === 'waiting' ? 'waiting' : 'ready',
                     ]);
