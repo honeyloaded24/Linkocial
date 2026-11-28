@@ -1764,6 +1764,8 @@ class VirtualNumberController extends Controller
                         'daisy_extra_activation_id' => $extra['activation_id'],
                         'daisy_extra_activation_status' => $extra['status'],
                     ]);
+                    app(\App\Services\DaisySmsWebhookProcessor::class)
+                        ->processForActivation((string) $extra['activation_id']);
                 } catch (\Throwable $persistError) {
                     // The provider has confirmed a new activation, but its ID could
                     // not be persisted. Never refund or issue another request blindly.
