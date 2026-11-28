@@ -521,12 +521,10 @@ class SmsBowerService
             return ['status' => 3, 'sms' => $code, 'code' => $code, 'full_sms' => $code];
         }
         if (str_starts_with($body, 'STATUS_WAIT_RETRY')) {
-            $lastCode = trim(substr($body, strlen('STATUS_WAIT_RETRY')));
-            $lastCode = ltrim($lastCode, ':');
-            if ($lastCode !== '') {
-                return ['status' => 3, 'sms' => $lastCode, 'code' => $lastCode, 'full_sms' => $lastCode];
-            }
-            return ['status' => 1, 'sms' => '', 'code' => ''];
+            // SMSBower explicitly defines this as "waiting for next SMS".
+            // The suffix is the previous code, not a newly received message.
+            // Never surface it as a fresh code after the user requests reuse.
+            return ['status' => 1, 'sms' => '', 'code' => '', 'waiting_for_retry' => true];
         }
         if (str_starts_with($body, 'STATUS_WAIT_CODE')) {
             return ['status' => 1, 'sms' => '', 'code' => ''];
