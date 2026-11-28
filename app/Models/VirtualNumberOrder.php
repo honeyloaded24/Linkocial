@@ -66,9 +66,9 @@ class VirtualNumberOrder extends Model
 
         $rate = 1500.0;
         try {
-            $rate = (float) app(\\App\\Services\\ProductPricingService::class)
-                ->getFixRate(\\App\\Services\\ProductPricingService::PRODUCT_VIRTUAL_NUMBERS);
-        } catch (\\Throwable $e) {
+            $rate = (float) app(\App\Services\ProductPricingService::class)
+                ->getFixRate(\App\Services\ProductPricingService::PRODUCT_VIRTUAL_NUMBERS);
+        } catch (\Throwable $e) {
             $rate = (float) Setting::get('provider_usd_rate', 1500.0);
         }
 
