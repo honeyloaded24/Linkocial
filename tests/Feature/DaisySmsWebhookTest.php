@@ -71,6 +71,47 @@ class DaisySmsWebhookTest extends TestCase
         $this->assertSame('accepted', DB::table('daisy_sms_webhook_events')->where('id', $eventId)->value('processing_result'));
     }
 
+
+    public function test_public_webhook_requires_secret_and_accepts_daisysms_payload(): void
+    {
+        $order = $this->makeOrder('123456', '2026-11-28 14:30:00');
+        $token = hash_hmac('sha256', 'linkocial-daisysms-webhook', (string) config('app.key'));
+
+        $this->postJson('/api/webhooks/daisysms/wrong-token', [
+            'activationId' => 123456,
+            'messageId' => 999,
+            'code' => '333333',
+            'text' => 'Your code is 333333',
+            'receivedAt' => '2026-11-28 14:30:01',
+        ])->assertNotFound();
+
+        $this->postJson('/api/webhooks/daisysms/' . $token, [
+            'activationId' => 123456,
+            'messageId' => 999,
+            'service' => 'go',
+            'code' => '333333',
+            'text' => 'Your code is 333333',
+            'country' => 0,
+            'receivedAt' => '2026-11-28 14:30:01',
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $this->assertSame('333333', $order->fresh()->sms_code);
+    }
+
+    public function test_webhook_arriving_before_activation_id_is_saved_is_processed_afterward(): void
+    {
+        $eventId = $this->makeEvent('789012', 'message-early', '2026-11-28 14:30:01', '444444');
+        app(DaisySmsWebhookProcessor::class)->processEvent($eventId);
+
+        $this->assertNull(DB::table('daisy_sms_webhook_events')->where('id', $eventId)->value('processed_at'));
+
+        $order = $this->makeOrder('789012', '2026-11-28 14:30:00');
+        app(DaisySmsWebhookProcessor::class)->processForActivation('789012');
+
+        $this->assertSame('444444', $order->fresh()->sms_code);
+        $this->assertSame('accepted', DB::table('daisy_sms_webhook_events')->where('id', $eventId)->value('processing_result'));
+    }
+
     public function test_webhook_event_is_idempotent_and_does_not_replace_first_code(): void
     {
         $order = $this->makeOrder('daisy-duplicate-activation', '2026-11-28 14:30:00');
