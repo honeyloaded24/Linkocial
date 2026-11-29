@@ -863,5 +863,6 @@
     @stack('scripts')
 
     @include('partials.telegram-sticky')
+    @include('partials.whatsapp-sticky')
 </body>
 </html>
