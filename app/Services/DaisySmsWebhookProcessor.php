@@ -45,6 +45,11 @@ class DaisySmsWebhookProcessor
             // Keep unmatched events for the short race where DaisySMS delivers
             // the SMS before the purchase response has saved its activation ID.
             if (!$order) {
+                Log::warning('DaisySMS webhook event has no matching activation yet.', [
+                    'event_id' => $event->id,
+                    'activation_id' => $event->activation_id,
+                    'message_id' => $event->message_id,
+                ]);
                 return;
             }
 
@@ -55,11 +60,21 @@ class DaisySmsWebhookProcessor
                 $baseline = $order->daisy_extra_activation_requested_at;
                 if (!$baseline || $receivedAt->lt(Carbon::parse($baseline, 'UTC'))) {
                     $this->mark($event->id, $order->id, 'stale');
+                    Log::warning('DaisySMS webhook event ignored as stale for extra activation.', [
+                        'event_id' => $event->id,
+                        'order_id' => $order->id,
+                        'activation_id' => $event->activation_id,
+                    ]);
                     return;
                 }
 
                 if (empty($event->sms_code) || !empty($order->daisy_extra_sms_code)) {
                     $this->mark($event->id, $order->id, 'duplicate_or_empty');
+                    Log::warning('DaisySMS extra webhook event was empty or duplicated.', [
+                        'event_id' => $event->id,
+                        'order_id' => $order->id,
+                        'activation_id' => $event->activation_id,
+                    ]);
                     return;
                 }
 
@@ -69,6 +84,11 @@ class DaisySmsWebhookProcessor
                     'daisy_extra_activation_status' => 'received',
                 ]);
                 $this->mark($event->id, $order->id, 'accepted');
+                Log::info('DaisySMS extra webhook code accepted.', [
+                    'event_id' => $event->id,
+                    'order_id' => $order->id,
+                    'activation_id' => $event->activation_id,
+                ]);
                 return;
             }
 
@@ -76,12 +96,23 @@ class DaisySmsWebhookProcessor
             // the purchase-start boundary, not the later response-save time.
             if ($receivedAt->lt(Carbon::parse($order->created_at, 'UTC'))) {
                 $this->mark($event->id, $order->id, 'stale');
+                Log::warning('DaisySMS webhook event ignored as stale for original activation.', [
+                    'event_id' => $event->id,
+                    'order_id' => $order->id,
+                    'activation_id' => $event->activation_id,
+                ]);
                 return;
             }
 
             if (empty($event->sms_code) || !empty($order->sms_code)
                 || !in_array($order->status, ['pending', 'received'], true)) {
                 $this->mark($event->id, $order->id, 'duplicate_or_empty');
+                Log::warning('DaisySMS webhook event was empty, duplicated, or order is no longer eligible.', [
+                    'event_id' => $event->id,
+                    'order_id' => $order->id,
+                    'activation_id' => $event->activation_id,
+                    'order_status' => $order->status,
+                ]);
                 return;
             }
 
@@ -91,6 +122,11 @@ class DaisySmsWebhookProcessor
                 'sms_text' => $event->sms_text ?: $event->sms_code,
             ]);
             $this->mark($event->id, $order->id, 'accepted');
+            Log::info('DaisySMS original webhook code accepted.', [
+                'event_id' => $event->id,
+                'order_id' => $order->id,
+                'activation_id' => $event->activation_id,
+            ]);
         }, 3);
     }
 
