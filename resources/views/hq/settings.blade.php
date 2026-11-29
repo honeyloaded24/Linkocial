@@ -155,11 +155,11 @@
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label text-muted small fw-bold text-uppercase"><i class="fa-brands fa-whatsapp text-success me-1"></i> WhatsApp Channel URL</label>
-                                    <input type="url" name="whatsapp_channel_url" class="form-control border-secondary bg-transparent py-2" placeholder="https://whatsapp.com/channel/..." value="{{ \\App\\Models\\Setting::get('whatsapp_channel_url', 'https://whatsapp.com/channel/0029Vb7Luxi0VycOkiIQlf2O') }}" style="color: var(--text-main);">
+                                    <input type="url" name="whatsapp_channel_url" class="form-control border-secondary bg-transparent py-2" placeholder="https://whatsapp.com/channel/..." value="{{ \App\Models\Setting::get('whatsapp_channel_url', 'https://whatsapp.com/channel/0029Vb7Luxi0VycOkiIQlf2O') }}" style="color: var(--text-main);">
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label text-muted small fw-bold text-uppercase"><i class="fa-solid fa-comments text-success me-1"></i> WhatsApp Support Number</label>
-                                    <input type="text" name="whatsapp_chat_number" class="form-control border-secondary bg-transparent py-2" placeholder="+234..." value="{{ \\App\\Models\\Setting::get('whatsapp_chat_number', '+23429481944') }}" style="color: var(--text-main);">
+                                    <input type="text" name="whatsapp_chat_number" class="form-control border-secondary bg-transparent py-2" placeholder="+234..." value="{{ \App\Models\Setting::get('whatsapp_chat_number', '+23429481944') }}" style="color: var(--text-main);">
                                     <small class="text-muted">Include the country code, e.g. +234...</small>
                                 </div>
                             </div>
