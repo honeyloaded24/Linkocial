@@ -1304,7 +1304,7 @@ class VirtualNumberController extends Controller
 
                 if ($server === 'server4' && $apiOrderId) {
                     try {
-                        app(\App\\Services\\DaisySmsWebhookProcessor::class)
+                        app(\App\Services\DaisySmsWebhookProcessor::class)
                             ->processForActivation((string) $apiOrderId);
                         $lockedOrder->refresh();
                     } catch (\Throwable $webhookError) {
