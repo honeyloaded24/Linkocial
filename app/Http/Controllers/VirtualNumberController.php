@@ -1475,12 +1475,31 @@ class VirtualNumberController extends Controller
                 $extraStatus = (int) ($extraCheck['status'] ?? 1);
 
                 if ($extraStatus === 3) {
-                    // DaisySMS getStatus has no receivedAt timestamp. Only its webhook
-                    // can safely confirm that this SMS arrived after this activation.
-                    Log::info('DaisySMS extra activation reports SMS; awaiting timestamped webhook.', [
-                        'order_id' => $order->id,
-                        'activation_id' => $order->daisy_extra_activation_id,
-                    ]);
+                    // Webhooks provide arrival timestamps, but they are optional and can
+                    // be delayed or unavailable. The activation-specific STATUS_OK result
+                    // is authoritative for this DaisySMS activation, so polling is the
+                    // fallback that must deliver the code to the customer.
+                    $extraCode = trim((string) ($extraCheck['sms'] ?? $extraCheck['sms_code'] ?? $extraCheck['code'] ?? ''));
+                    $extraText = trim((string) ($extraCheck['full_sms'] ?? $extraCheck['sms_text'] ?? $extraCode));
+                    if ($extraCode !== '') {
+                        VirtualNumberOrder::whereKey($order->id)
+                            ->whereNull('daisy_extra_sms_code')
+                            ->update([
+                                'daisy_extra_sms_code' => $extraCode,
+                                'daisy_extra_sms_text' => $extraText !== '' ? $extraText : $extraCode,
+                                'daisy_extra_activation_status' => 'received',
+                            ]);
+                        Log::info('DaisySMS extra activation code delivered through status polling.', [
+                            'order_id' => $order->id,
+                            'activation_id' => $order->daisy_extra_activation_id,
+                        ]);
+                    } else {
+                        Log::warning('DaisySMS extra activation reports SMS but returned no code.', [
+                            'order_id' => $order->id,
+                            'activation_id' => $order->daisy_extra_activation_id,
+                            'response_keys' => array_keys($extraCheck),
+                        ]);
+                    }
                 } elseif (in_array($extraStatus, [2, 5, 6], true)) {
                     VirtualNumberOrder::whereKey($order->id)
                         ->whereNull('daisy_extra_sms_code')
@@ -1509,13 +1528,16 @@ class VirtualNumberController extends Controller
             $status = isset($checkData['status']) ? (int) $checkData['status'] : 1;
 
             if ($status === 3 && ($order->provider_key ?? null) === 'daisysms') {
-                // DaisySMS STATUS_OK contains no arrival timestamp. Do not expose
-                // it until the matching webhook proves it arrived after purchase.
-                Log::info('DaisySMS activation reports SMS; awaiting timestamped webhook.', [
+                // The webhook is the preferred timestamped delivery path, but it is
+                // optional. DaisySMS getStatus is activation-specific and returns the
+                // received code, so use it as a fallback when the webhook is absent
+                // or delayed instead of leaving a delivered SMS hidden from the user.
+                Log::info('DaisySMS activation code confirmed through status polling.', [
                     'order_id' => $order->id,
                     'activation_id' => $order->api_order_id,
                 ]);
-            } elseif ($status === 3) {
+            }
+            if ($status === 3) {
                 $smsCode = $checkData['sms'] ?? $checkData['sms_code'] ?? $checkData['code'] ?? '';
                 $fullSms = $checkData['full_sms'] ?? $checkData['sms_text'] ?? $smsCode;
                 if (is_array($smsCode)) $smsCode = $smsCode['code'] ?? $smsCode['sms'] ?? '';
