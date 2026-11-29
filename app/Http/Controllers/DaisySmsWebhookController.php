@@ -27,6 +27,9 @@ class DaisySmsWebhookController extends Controller
     public function handle(Request $request, string $token, DaisySmsWebhookProcessor $processor)
     {
         if (!hash_equals($this->webhookToken(), $token)) {
+            Log::warning('DaisySMS webhook rejected: invalid endpoint token.', [
+                'ip' => $request->ip(),
+            ]);
             return response()->json(['error' => 'Unauthorized webhook.'], 404);
         }
         try {
@@ -40,6 +43,10 @@ class DaisySmsWebhookController extends Controller
                 'receivedAt' => ['required', 'date_format:Y-m-d H:i:s'],
             ]);
         } catch (ValidationException $exception) {
+            Log::warning('DaisySMS webhook rejected: invalid payload.', [
+                'validation_errors' => array_keys($exception->errors()),
+                'ip' => $request->ip(),
+            ]);
             return response()->json(['error' => 'Invalid DaisySMS webhook payload.'], 422);
         }
 
@@ -55,6 +62,13 @@ class DaisySmsWebhookController extends Controller
             'received_at' => $receivedAt->format('Y-m-d H:i:s'),
             'created_at' => now(),
             'updated_at' => now(),
+        ]);
+
+        Log::info('DaisySMS webhook received.', [
+            'activation_id' => (string) $data['activationId'],
+            'message_id' => (string) $data['messageId'],
+            'inserted' => (bool) $inserted,
+            'received_at' => $receivedAt->format('Y-m-d H:i:s'),
         ]);
 
         if ($inserted) {
