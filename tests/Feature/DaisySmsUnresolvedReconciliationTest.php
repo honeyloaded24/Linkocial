@@ -47,9 +47,11 @@ class DaisySmsUnresolvedReconciliationTest extends TestCase
             'cost' => 1250,
             'provider_cost' => 1.25,
             'status' => 'unresolved',
-            'created_at' => now()->subMinutes(30),
             'sms_text' => 'DaisySMS purchase requires reconciliation.',
         ]);
+        // created_at is guarded from mass assignment on this model.
+        $order->created_at = now()->subMinutes(30);
+        $order->save();
 
         Transaction::create([
             'user_id' => $user->id,
