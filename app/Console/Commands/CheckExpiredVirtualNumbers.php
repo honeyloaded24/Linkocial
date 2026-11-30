@@ -232,8 +232,8 @@ class CheckExpiredVirtualNumbers extends Command
         $daisyUnresolved = VirtualNumberOrder::where('status', 'unresolved')
             ->where('server', 'server4')
             ->where('provider_key', 'daisysms')
-            ->where('api_order_id', 'not like', 'ATT\_%')
             ->whereNotNull('api_order_id')
+            ->whereRaw('substr(api_order_id, 1, 4) <> ?', ['ATT_'])
             ->where('api_order_id', '!=', '')
             ->where('created_at', '<', now()->subMinutes(20))
             ->get();
