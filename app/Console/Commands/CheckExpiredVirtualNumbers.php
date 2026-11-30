@@ -225,6 +225,114 @@ class CheckExpiredVirtualNumbers extends Command
             }
         }
 
+        // DaisySMS unresolved activations have a provider activation ID even when
+        // Linkocial could not complete the local purchase finalization. Reconcile
+        // these directly through getStatus; never try an ATT_ local attempt token,
+        // because it is not a DaisySMS activation ID and cannot prove absence.
+        $daisyUnresolved = VirtualNumberOrder::where('status', 'unresolved')
+            ->where('server', 'server4')
+            ->where('provider_key', 'daisysms')
+            ->where('api_order_id', 'not like', 'ATT\_%')
+            ->whereNotNull('api_order_id')
+            ->where('api_order_id', '!=', '')
+            ->where('created_at', '<', now()->subMinutes(20))
+            ->get();
+
+        foreach ($daisyUnresolved as $daisyOrder) {
+            $actionLock = Cache::lock("vn_order_action_{$daisyOrder->id}", 60);
+            if (!$actionLock->get()) {
+                continue;
+            }
+
+            try {
+                $lockedSnapshot = $daisyOrder->fresh();
+                if (!$lockedSnapshot || $lockedSnapshot->status !== 'unresolved'
+                    || ($lockedSnapshot->provider_key ?? null) !== 'daisysms'
+                    || str_starts_with((string) $lockedSnapshot->api_order_id, 'ATT_')) {
+                    continue;
+                }
+
+                $providerStatus = $daisysms->checkOrder((string) $lockedSnapshot->api_order_id);
+                $status = (int) ($providerStatus['status'] ?? 1);
+
+                if ($status === 2 || $status === 6) {
+                    DB::transaction(function () use ($lockedSnapshot, $status) {
+                        $this->executeIdempotentRefund(
+                            $lockedSnapshot,
+                            $status === 2
+                                ? 'Automatic DaisySMS refund: provider confirms activation is no longer active (NO_ACTIVATION).'
+                                : 'Automatic DaisySMS refund: provider confirms activation was canceled.'
+                        );
+                    });
+                    $this->info("Unresolved DaisySMS order {$lockedSnapshot->id} refunded after provider confirmation.");
+                    continue;
+                }
+
+                if ($status === 3) {
+                    $code = trim((string) ($providerStatus['sms'] ?? $providerStatus['sms_code'] ?? ''));
+                    $phone = trim((string) $lockedSnapshot->phone_number);
+
+                    if ($code !== '' && $phone !== '' && strtoupper($phone) !== 'PENDING') {
+                        DB::transaction(function () use ($lockedSnapshot, $providerStatus, $code) {
+                            $locked = VirtualNumberOrder::whereKey($lockedSnapshot->id)->lockForUpdate()->first();
+                            if ($locked && $locked->status === 'unresolved' && empty($locked->sms_code)) {
+                                $locked->update([
+                                    'status' => 'received',
+                                    'sms_code' => $code,
+                                    'sms_text' => $providerStatus['full_sms'] ?? $code,
+                                ]);
+                            }
+                        });
+                        $this->info("Unresolved DaisySMS order {$lockedSnapshot->id} recovered as received; no refund issued.");
+                    } else {
+                        Log::warning('DaisySMS unresolved activation has received SMS but cannot be auto-recovered safely.', [
+                            'order_id' => $lockedSnapshot->id,
+                            'activation_id' => $lockedSnapshot->api_order_id,
+                            'has_code' => $code !== '',
+                            'has_phone' => $phone !== '' && strtoupper($phone) !== 'PENDING',
+                        ]);
+                    }
+                    continue;
+                }
+
+                if ($status === 1) {
+                    try {
+                        $cancel = $daisysms->cancelOrder((string) $lockedSnapshot->api_order_id);
+                        if (!empty($cancel['success']) && in_array($cancel['status'] ?? '', ['canceled', 'expired'], true)) {
+                            DB::transaction(function () use ($lockedSnapshot) {
+                                $this->executeIdempotentRefund(
+                                    $lockedSnapshot,
+                                    'Automatic DaisySMS refund: provider confirmed cancellation of unresolved activation.'
+                                );
+                            });
+                            $this->info("Unresolved DaisySMS order {$lockedSnapshot->id} canceled and refunded after provider confirmation.");
+                        }
+                    } catch (\Throwable $cancelError) {
+                        Log::warning('DaisySMS unresolved activation could not be safely canceled; refund withheld.', [
+                            'order_id' => $lockedSnapshot->id,
+                            'activation_id' => $lockedSnapshot->api_order_id,
+                            'error' => $cancelError->getMessage(),
+                        ]);
+                    }
+                    continue;
+                }
+
+                Log::warning('DaisySMS unresolved activation returned an unrecognized status; refund withheld.', [
+                    'order_id' => $lockedSnapshot->id,
+                    'activation_id' => $lockedSnapshot->api_order_id,
+                    'provider_status' => $status,
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning('DaisySMS unresolved activation reconciliation failed; refund withheld.', [
+                    'order_id' => $daisyOrder->id,
+                    'activation_id' => $daisyOrder->api_order_id,
+                    'error' => $e->getMessage(),
+                ]);
+            } finally {
+                $actionLock->release();
+            }
+        }
+
         // Find orders that are pending and past their expiration time
         // We add a 2-minute buffer to ensure provider has already processed the expiry
         $orders = VirtualNumberOrder::where('status', 'pending')
