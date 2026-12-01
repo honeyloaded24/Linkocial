@@ -16,6 +16,7 @@ use App\Http\Controllers\VirtualNumberController;
 use Illuminate\Http\Request;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
+use Illuminate\Support\Facades\Http;
 
 class SmsPoolPricingOverchargeTest extends TestCase
 {
@@ -1395,6 +1396,9 @@ class SmsPoolPricingOverchargeTest extends TestCase
             'stock' => 50,
             'name' => 'WhatsApp',
         ]);
+        $mockSmsPool->shouldReceive('getValidPools')->once()->andReturn([
+            ['pool_id' => '2', 'name' => 'Sierra', 'price' => 1.96],
+        ]);
         $mockSmsPool->shouldReceive('getCountries')->andReturn([
             ['id' => '1', 'name' => 'United States']
         ]);
@@ -1404,10 +1408,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
 
         // Provider spending ceiling: (3704.80 - 1000) / 1380 = 2704.80 / 1380 = $1.96
         $mockSmsPool->shouldReceive('buyNumber')
-            ->with('1', '1', Mockery::on(function ($maxPrice) {
-                // Must be at least $1.96 to buy Sierra, but NOT exceed customer paid - profit
-                return $maxPrice >= 1.95 && $maxPrice <= 1.97;
-            }), 0, null)
+            ->with('1', '1', null, 0, '2')
             ->once()
             ->andReturn([
                 'success' => 1,
@@ -1440,10 +1441,9 @@ class SmsPoolPricingOverchargeTest extends TestCase
     }
 
     /**
-     * 35. When an order is paid at base rate $1.56 (₦3,153), fallback will NOT purchase Sierra at $1.96
-     * which would erode Linkocial's ₦1,000 profit margin down to ~₦448; instead, Sierra is rejected and refunded.
+     * 35. A live SMSPool price increase requires confirmation before wallet debit.
      */
-    public function test_fallback_does_not_purchase_sierra_when_customer_only_paid_base_foxtrot_price(): void
+    public function test_live_sms_pool_price_increase_requires_confirmation_before_purchase(): void
     {
         $user = User::factory()->create(['balance' => 10000.0]);
         $this->actingAs($user);
@@ -1471,23 +1471,18 @@ class SmsPoolPricingOverchargeTest extends TestCase
             'name' => 'WhatsApp',
         ]);
 
-        // Attempt 1 on Foxtrot at $1.56 fails with pool occupied
-        $mockSmsPool->shouldReceive('buyNumber')
-            ->with('1', '1', Mockery::any(), 0, null)
-            ->once()
-            ->andThrow(new \Exception('Pool Foxtrot: All available slots are currently occupied.'));
-
-        // SMSPool valid pools report Sierra at $1.96
         $mockSmsPool->shouldReceive('getValidPools')
             ->once()
             ->andReturn([
-                ['pool_id' => '2', 'name' => 'Sierra', 'price' => 1.96]
+                ['pool_id' => '2', 'name' => 'Sierra', 'price' => 1.96],
             ]);
-
-        // Sierra ($1.96) MUST NOT BE PURCHASED because spending $1.96 (₦2,704.80) on a ₦3,153 order
-        // would erode Linkocial's markup profit from ₦1,000 down to ₦448!
-        $mockSmsPool->shouldNotReceive('buyNumber')
-            ->with('1', '1', Mockery::any(), 0, '2');
+        $mockSmsPool->shouldReceive('getServiceLiveInfo')->andReturn([
+            'price' => 1.96,
+            'low_price' => 1.56,
+            'stock' => 50,
+            'name' => 'WhatsApp',
+        ]);
+        $mockSmsPool->shouldNotReceive('buyNumber');
 
         $controller = new VirtualNumberController($mockSmsPool, $mockGrizzly);
         $response = $controller->purchase(new Request([
@@ -1497,9 +1492,81 @@ class SmsPoolPricingOverchargeTest extends TestCase
             'expected_price' => 3152.80, // Customer paid base price
         ]));
 
-        $this->assertEquals(400, $response->getStatusCode());
+        $this->assertEquals(409, $response->getStatusCode());
+        $this->assertTrue($response->getData(true)['price_changed']);
         $user->refresh();
         // Fully refunded: balance remains 10000.0
         $this->assertEquals(10000.0, (float)$user->balance);
     }
+    public function test_sms_pool_valid_pool_names_are_joined_to_live_price_rows_by_pool_id(): void
+    {
+        Setting::set('smspool_api_key', 'test-smspool-key');
+        Http::fake([
+            'api.smspool.net/pool/retrieve_valid' => Http::response(['7' => 'Foxtrot', '2' => 'Sierra'], 200),
+            'api.smspool.net/request/pricing' => Http::response([
+                ['service' => '1', 'country' => '1', 'pool' => '7', 'price' => '1.56'],
+                ['service' => '1', 'country' => '1', 'pool' => '2', 'price' => '1.96'],
+            ], 200),
+        ]);
+
+        $pools = app(SmsPoolService::class)->getValidPools('1', '1');
+        $this->assertSame('7', $pools[0]['pool_id']);
+        $this->assertSame('Foxtrot', $pools[0]['name']);
+        $this->assertEquals(1.56, $pools[0]['price']);
+        $this->assertSame('2', $pools[1]['pool_id']);
+        $this->assertSame('Sierra', $pools[1]['name']);
+        $this->assertEquals(1.96, $pools[1]['price']);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/request/pricing')
+            && (string) $request['country'] === '1'
+            && (string) $request['service'] === '1');
+    }
+
+    public function test_sms_pool_live_quote_does_not_fall_back_to_stale_catalogue_price(): void
+    {
+        $user = User::factory()->create(['balance' => 10000.0]);
+        $this->actingAs($user);
+        \\Illuminate\\Support\\Facades\\Cache::forget('smspool_prices_1');
+        \\Illuminate\\Support\\Facades\\Cache::forget('smspool_prices_1_stale');
+
+        $mockSmsPool = Mockery::mock(SmsPoolService::class);
+        $mockGrizzly = Mockery::mock(GrizzlySmsService::class);
+        $mockSmsPool->shouldReceive('getPricesForCountry')->with('1')->andReturn([
+            ['service' => '1', 'service_name' => 'WhatsApp', 'price' => 1.56],
+        ]);
+        $mockSmsPool->shouldReceive('getValidPools')->with('1', '1')->once()->andReturn([]);
+        $mockSmsPool->shouldReceive('getServiceLiveInfo')->with('1', '1')->once()->andReturn(null);
+
+        $response = (new VirtualNumberController($mockSmsPool, $mockGrizzly))->getLiveQuote(new Request([
+            'country' => '1', 'product' => '1', 'server' => 'server1',
+        ]));
+        $this->assertSame(503, $response->getStatusCode());
+        $this->assertFalse($response->getData(true)['success']);
+        $this->assertTrue($response->getData(true)['price_unavailable']);
+    }
+
+    public function test_sms_pool_purchase_does_not_debit_when_live_price_cannot_be_verified(): void
+    {
+        $user = User::factory()->create(['balance' => 10000.0]);
+        $this->actingAs($user);
+        \\Illuminate\\Support\\Facades\\Cache::forget('smspool_prices_1');
+        \\Illuminate\\Support\\Facades\\Cache::forget('smspool_prices_1_stale');
+
+        $mockSmsPool = Mockery::mock(SmsPoolService::class);
+        $mockGrizzly = Mockery::mock(GrizzlySmsService::class);
+        $mockSmsPool->shouldReceive('getPricesForCountry')->with('1')->andReturn([
+            ['service' => '1', 'service_name' => 'WhatsApp', 'price' => 1.56],
+        ]);
+        $mockSmsPool->shouldReceive('getValidPools')->with('1', '1')->once()->andReturn([]);
+        $mockSmsPool->shouldReceive('getServiceLiveInfo')->with('1', '1')->once()->andReturn(null);
+        $mockSmsPool->shouldNotReceive('buyNumber');
+
+        $response = (new VirtualNumberController($mockSmsPool, $mockGrizzly))->purchase(new Request([
+            'country' => '1', 'product' => '1', 'server' => 'server1',
+        ]));
+        $this->assertSame(503, $response->getStatusCode());
+        $this->assertSame(10000.0, (float) $user->fresh()->balance);
+        $this->assertSame(0, VirtualNumberOrder::where('user_id', $user->id)->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->count());
+    }
+
 }
