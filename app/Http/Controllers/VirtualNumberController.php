@@ -1946,7 +1946,7 @@ class VirtualNumberController extends Controller
 
             $lockedOrder->update(['status' => 'canceled']);
 
-            $lockedUser = \\App\\Models\\User::where('id', $lockedOrder->user_id)
+            $lockedUser = \App\Models\User::where('id', $lockedOrder->user_id)
                 ->lockForUpdate()
                 ->first();
 
