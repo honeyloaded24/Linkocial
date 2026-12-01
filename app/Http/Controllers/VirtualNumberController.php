@@ -517,20 +517,28 @@ class VirtualNumberController extends Controller
 
             // For Server 1 (SMSPool), always use current valid pool prices.
             // Do not infer the wholesale price from a previous customer quote.
+            $server1PreferredPool = null;
             if ($server === 'server1') {
                 $livePools = $this->smspool->getValidPools($country, $productId);
                 $validPoolPrices = [];
+                $validPoolCandidates = [];
                 foreach ($livePools as $pool) {
                     if (!is_array($pool)) continue;
                     $poolPrice = (float) ($pool['price'] ?? $pool['cost'] ?? $pool['rate'] ?? 0);
                     if ($poolPrice > 0 && (!isset($pool['stock']) || (int) $pool['stock'] > 0)) {
                         $validPoolPrices[] = $poolPrice;
+                        $poolName = (string) ($pool['name'] ?? $pool['pool_name'] ?? $pool['pool'] ?? '');
+                        if ($poolName !== '') {
+                            $validPoolCandidates[] = ['name' => $poolName, 'price' => $poolPrice];
+                        }
                     }
                 }
 
                 if (!empty($validPoolPrices)) {
                     $activeWholesalePrice = min($validPoolPrices);
                     Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(5));
+                    usort($validPoolCandidates, fn ($a, $b) => $a['price'] <=> $b['price']);
+                    $server1PreferredPool = $validPoolCandidates[0]['name'] ?? null;
                 }
 
                 $liveInfo = $this->smspool->getServiceLiveInfo($productId, $country);
@@ -711,7 +719,7 @@ class VirtualNumberController extends Controller
             // Decimal Rounding Safety: floor to 2 decimal places to guarantee ceiling is never exceeded
             $maxAllowedProviderUsd = floor(($maxSpendNgn / $providerRate) * 100) / 100;
 
-            if ($maxAllowedProviderUsd <= 0.0) {
+            if ($server !== 'server1' && $maxAllowedProviderUsd <= 0.0) {
                 // Refund and reject immediately if provider spending ceiling cannot maintain profit
                 DB::beginTransaction();
                 try {
@@ -747,7 +755,9 @@ class VirtualNumberController extends Controller
                     // Preserve SMSPool's native automatic cheapest-pool routing.
                     // Explicit pool forcing is avoided because pool metadata can be stale.
                     try {
-                        $buyResponse = $this->smspool->buyNumber($country, $productId, $maxAllowedProviderUsd, 0, null);
+                        // SMSPool purchases are not capped by max_price. Pin the live cheapest pool
+                        // used for the customer's retail quote so provider cost and markup match.
+                        $buyResponse = $this->smspool->buyNumber($country, $productId, null, 0, $server1PreferredPool);
                     } catch (\App\Exceptions\ProviderTimeoutException $timeoutEx) {
                         // CRITICAL FINANCIAL SAFETY – TIMEOUT HANDLING:
                         // A network timeout means we do NOT know whether SMSPool created a number or not.
@@ -823,7 +833,7 @@ class VirtualNumberController extends Controller
                         Log::info("SMSPool automatic purchase failed, testing intelligent pool fallback", [
                             'country' => $country,
                             'product' => $productId,
-                            'max_allowed_usd' => $maxAllowedProviderUsd,
+                            'preferred_pool' => $server1PreferredPool,
                             'error' => $firstError
                         ]);
 
@@ -889,14 +899,14 @@ class VirtualNumberController extends Controller
                                         continue;
                                     }
 
-                                    // Ask the customer to confirm a higher retail quote before attempting it.
-                                    if ($cPrice > $maxAllowedProviderUsd) {
-                                        $updatedRetailPrice = $this->calculateRetailPrice($cPrice);
-                                        $expectedPrice = $request->filled('expected_price')
-                                            ? (float) $request->input('expected_price')
-                                            : 0.0;
+                                    // Ask the customer to confirm a higher retail quote before attempting
+                                    // a more expensive fallback pool. No SMSPool max_price ceiling is applied.
+                                    $updatedRetailPrice = $this->calculateRetailPrice($cPrice);
+                                    $expectedPrice = $request->filled('expected_price')
+                                        ? (float) $request->input('expected_price')
+                                        : 0.0;
 
-                                        if ($updatedRetailPrice > ($expectedPrice + 1.00)) {
+                                    if ($updatedRetailPrice > ($expectedPrice + 1.00)) {
                                             DB::transaction(function () use ($attemptRecord, $user, $finalCheckCost) {
                                                 $lockedOrder = \App\Models\VirtualNumberOrder::where('id', $attemptRecord->id)->lockForUpdate()->first();
                                                 if ($lockedOrder && $lockedOrder->status === 'processing') {
@@ -916,8 +926,6 @@ class VirtualNumberController extends Controller
                                             ], 409);
                                         }
 
-                                        // The confirmed quote still cannot breach the configured profit floor.
-                                        continue;
                                     }
 
                                     try {
@@ -1185,7 +1193,7 @@ class VirtualNumberController extends Controller
             // Live quotes and the configured minimum-profit ceiling are validated
             // before purchase; if the provider's actual charge changes beyond that
             // ceiling after issuing an activation, preserve it for reconciliation.
-            if ($actualCostUsd > ($maxAllowedProviderUsd + 0.0001)) {
+            if ($server !== 'server1' && $actualCostUsd > ($maxAllowedProviderUsd + 0.0001)) {
                 $safePhone = str_starts_with($providerPhoneNumber, '+')
                     ? '+' . preg_replace('/\D+/', '', $providerPhoneNumber)
                     : '+' . ($buyResponse['cc'] ?? '') . preg_replace('/\D+/', '', $providerPhoneNumber);
