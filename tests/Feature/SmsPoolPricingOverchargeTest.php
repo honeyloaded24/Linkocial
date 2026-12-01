@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Cache;
 
 class SmsPoolPricingOverchargeTest extends TestCase
 {
@@ -1519,8 +1520,8 @@ class SmsPoolPricingOverchargeTest extends TestCase
     {
         $user = User::factory()->create(['balance' => 10000.0]);
         $this->actingAs($user);
-        \\Illuminate\\Support\\Facades\\Cache::forget('smspool_prices_1');
-        \\Illuminate\\Support\\Facades\\Cache::forget('smspool_prices_1_stale');
+        Cache::forget('smspool_prices_1');
+        Cache::forget('smspool_prices_1_stale');
 
         $mockSmsPool = Mockery::mock(SmsPoolService::class);
         $mockGrizzly = Mockery::mock(GrizzlySmsService::class);
@@ -1542,8 +1543,8 @@ class SmsPoolPricingOverchargeTest extends TestCase
     {
         $user = User::factory()->create(['balance' => 10000.0]);
         $this->actingAs($user);
-        \\Illuminate\\Support\\Facades\\Cache::forget('smspool_prices_1');
-        \\Illuminate\\Support\\Facades\\Cache::forget('smspool_prices_1_stale');
+        Cache::forget('smspool_prices_1');
+        Cache::forget('smspool_prices_1_stale');
 
         $mockSmsPool = Mockery::mock(SmsPoolService::class);
         $mockGrizzly = Mockery::mock(GrizzlySmsService::class);
