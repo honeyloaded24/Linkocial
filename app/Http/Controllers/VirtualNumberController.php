@@ -520,51 +520,35 @@ class VirtualNumberController extends Controller
             $server1PreferredPool = null;
             if ($server === 'server1') {
                 $livePools = $this->smspool->getValidPools($country, $productId);
-                $validPoolPrices = [];
                 $validPoolCandidates = [];
                 foreach ($livePools as $pool) {
                     if (!is_array($pool)) continue;
+                    $poolId = $pool['pool_id'] ?? $pool['id'] ?? $pool['pool'] ?? null;
                     $poolPrice = (float) ($pool['price'] ?? $pool['cost'] ?? $pool['rate'] ?? 0);
-                    if ($poolPrice > 0 && (!isset($pool['stock']) || (int) $pool['stock'] > 0)) {
-                        $validPoolPrices[] = $poolPrice;
-                        $poolName = (string) ($pool['name'] ?? $pool['pool_name'] ?? '');
-                        $poolId = $pool['pool_id'] ?? $pool['id'] ?? $pool['pool'] ?? null;
-                        if ($poolName !== '' && $poolId !== null && (string) $poolId !== '') {
-                            // SMSPool's purchase API expects the pool ID, not its display name.
-                            $validPoolCandidates[] = ['id' => (string) $poolId, 'name' => $poolName, 'price' => $poolPrice];
-                        }
+                    $poolHasStock = !array_key_exists('stock', $pool) || (int) $pool['stock'] > 0;
+                    if ($poolId !== null && trim((string) $poolId) !== '' && $poolPrice > 0 && $poolHasStock) {
+                        $validPoolCandidates[] = ['id' => (string) $poolId, 'price' => $poolPrice];
                     }
                 }
 
-                if (!empty($validPoolPrices)) {
-                    $activeWholesalePrice = min($validPoolPrices);
-                    $server1LivePriceVerified = true;
-                    Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(5));
+                if (!empty($validPoolCandidates)) {
                     usort($validPoolCandidates, fn ($a, $b) => $a['price'] <=> $b['price']);
-                    $server1PreferredPool = $validPoolCandidates[0]['id'] ?? null;
+                    $cheapestPool = $validPoolCandidates[0];
+                    $activeWholesalePrice = $cheapestPool['price'];
+                    $server1PreferredPool = $cheapestPool['id'];
+                    $server1LivePriceVerified = true;
+                    Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(2));
                 }
 
                 $liveInfo = $this->smspool->getServiceLiveInfo($productId, $country);
-                if ($liveInfo !== null) {
-                    $stock = $liveInfo['stock'] ?? 0;
-                    if ($stock <= 0 && empty($validPoolPrices)) {
-                        return response()->json([
-                            'error' => "{$serviceName} is currently out of stock for this country on Server 1. Please try Server 2 or select another country."
-                        ], 400);
-                    }
-                    if (empty($validPoolPrices)) {
-                        if (isset($liveInfo['low_price']) && (float) $liveInfo['low_price'] > 0) {
-                            $activeWholesalePrice = (float) $liveInfo['low_price'];
-                            $server1LivePriceVerified = true;
-                        } elseif (isset($liveInfo['price']) && (float) $liveInfo['price'] > 0) {
-                            $activeWholesalePrice = (float) $liveInfo['price'];
-                            $server1LivePriceVerified = true;
-                        }
-                    }
+                if ($liveInfo !== null && empty($validPoolCandidates) && (int) ($liveInfo['stock'] ?? 0) <= 0) {
+                    return response()->json([
+                        'error' => "{$serviceName} is currently out of stock for this country on Server 1. Please try Server 2 or select another country."
+                    ], 400);
                 }
 
-                // Never charge from the cached catalogue when SMSPool has not
-                // returned a current price from either its pool pricing or live quote API.
+                // A generic success-rate price has no pool ID. It cannot safely
+                // determine the price of the pool that /purchase/sms will buy.
                 if (!$server1LivePriceVerified) {
                     Log::warning('SMSPool purchase blocked because no verified live price was available.', [
                         'country' => (string) $country,
@@ -622,8 +606,28 @@ class VirtualNumberController extends Controller
 
                 // If customer confirmed and expected a higher valid live quote (from getLiveQuote pool check),
                 // honor the customer's confirmed quote so provider spending limit and wallet debit match the active pool.
-                if ($expectedPrice > $finalCheckCost && $expectedPrice <= ($finalCheckCost * 1.5)) {
-                    $finalCheckCost = $expectedPrice;
+                // The fresh live provider price is authoritative. Never raise
+                // the debit to match an older or higher client-side quote.
+            }
+
+            // Apply SMSPool's configured minimum-profit ceiling before any
+            // wallet debit or purchase-attempt ledger entry is created.
+            if ($server === 'server1') {
+                $providerRate = max(1.0, $this->getProviderRate());
+                $pricingSettings = app(\\App\\Services\\ProductPricingService::class)
+                    ->getPricingSettings(\\App\\Services\\ProductPricingService::PRODUCT_VIRTUAL_NUMBERS);
+                $configuredMinProfit = $pricingSettings->getMinProfit();
+                $minRequiredProfitNgn = ($configuredMinProfit !== null && $configuredMinProfit > 0)
+                    ? (float) $configuredMinProfit
+                    : max(150.0, round($this->getMarkupFee() * 0.70, 2));
+                $maxSpendNgn = max(0.00, $finalCheckCost - $minRequiredProfitNgn);
+                $maxAllowedProviderUsd = floor(($maxSpendNgn / $providerRate) * 100) / 100;
+
+                if ($activeWholesalePrice > ($maxAllowedProviderUsd + 0.0001)) {
+                    return response()->json([
+                        'error' => 'The current SMSPool price cannot be fulfilled at the displayed price while preserving the configured minimum profit. Please refresh the live quote and try again.',
+                        'price_unavailable' => true,
+                    ], 409);
                 }
             }
 
@@ -771,11 +775,8 @@ class VirtualNumberController extends Controller
             // Execute Purchase on chosen server
             try {
                 if ($server === 'server1') {
-                    // Preserve SMSPool's native automatic cheapest-pool routing.
-                    // Explicit pool forcing is avoided because pool metadata can be stale.
+                    // Buy from the exact pool whose live price determined the quote.
                     try {
-                        // SMSPool purchases are not capped by max_price. Pin the live cheapest pool
-                        // used for the customer's retail quote so provider cost and markup match.
                         $buyResponse = $this->smspool->buyNumber($country, $productId, null, 0, $server1PreferredPool);
                     } catch (\App\Exceptions\ProviderTimeoutException $timeoutEx) {
                         // CRITICAL FINANCIAL SAFETY – TIMEOUT HANDLING:
@@ -2024,32 +2025,30 @@ class VirtualNumberController extends Controller
             // those IDs to /request/pricing rows to attach each live USD price.
             if ($server === 'server1') {
                 $livePools = $this->smspool->getValidPools($country, $productId);
-                $validPoolPrices = [];
-                foreach ($livePools as $p) {
-                    if (!is_array($p)) {
-                        continue;
-                    }
-                    $pPrice = (float) ($p['price'] ?? $p['cost'] ?? $p['rate'] ?? 0);
-                    if (isset($p['stock']) && (int) $p['stock'] <= 0) {
-                        continue;                    }
-                    if ($pPrice > 0) {
-                        $validPoolPrices[] = $pPrice;
+                $validPoolCandidates = [];
+                foreach ($livePools as $pool) {
+                    if (!is_array($pool)) continue;
+                    $poolId = $pool['pool_id'] ?? $pool['id'] ?? $pool['pool'] ?? null;
+                    $poolPrice = (float) ($pool['price'] ?? $pool['cost'] ?? $pool['rate'] ?? 0);
+                    $poolHasStock = !array_key_exists('stock', $pool) || (int) $pool['stock'] > 0;
+                    if ($poolId !== null && trim((string) $poolId) !== '' && $poolPrice > 0 && $poolHasStock) {
+                        $validPoolCandidates[] = ['id' => (string) $poolId, 'price' => $poolPrice];
                     }
                 }
 
                 $server1LivePriceVerified = false;
-                if (!empty($validPoolPrices)) {
-                    $activeWholesalePrice = min($validPoolPrices);
+                if (!empty($validPoolCandidates)) {
+                    usort($validPoolCandidates, fn ($a, $b) => $a['price'] <=> $b['price']);
+                    $activeWholesalePrice = $validPoolCandidates[0]['price'];
                     $server1LivePriceVerified = true;
-                    Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(5));
+                    Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(2));
                 }
 
                 $liveInfo = $this->smspool->getServiceLiveInfo($productId, $country);
                 if ($liveInfo !== null) {
-                    $stockCount = $liveInfo['stock'] ?? 0;
+                    $stockCount = (int) ($liveInfo['stock'] ?? 0);
                     $successRate = $liveInfo['success_rate'] ?? null;
-
-                    if ($stockCount <= 0 && empty($validPoolPrices)) {
+                    if ($stockCount <= 0 && empty($validPoolCandidates)) {
                         return response()->json([
                             'success' => false,
                             'out_of_stock' => true,
@@ -2057,16 +2056,6 @@ class VirtualNumberController extends Controller
                             'service_name' => $serviceName,
                             'message' => "{$serviceName} is currently out of stock for this country on Server 1. Please select another country or try Server 2."
                         ], 409);
-                    }
-
-                    if (empty($validPoolPrices)) {
-                        if (isset($liveInfo['low_price']) && (float) $liveInfo['low_price'] > 0) {
-                            $activeWholesalePrice = (float) $liveInfo['low_price'];
-                            $server1LivePriceVerified = true;
-                        } elseif (isset($liveInfo['price']) && (float) $liveInfo['price'] > 0) {
-                            $activeWholesalePrice = (float) $liveInfo['price'];
-                            $server1LivePriceVerified = true;
-                        }
                     }
                 }
 
