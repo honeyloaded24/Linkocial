@@ -1460,15 +1460,9 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $mockSmsPool = Mockery::mock(SmsPoolService::class);
         $mockGrizzly = Mockery::mock(GrizzlySmsService::class);
 
-        // Historical / cached pricing returns old pool at $1.56
+        // Cached catalogue price is $1.56, but live pool pricing has risen to $1.96.
         $mockSmsPool->shouldReceive('getPricesForCountry')->andReturn([
             ['service' => '1', 'service_name' => 'WhatsApp', 'price' => 1.56]
-        ]);
-        $mockSmsPool->shouldReceive('getServiceLiveInfo')->andReturn([
-            'price' => 1.56,
-            'low_price' => 1.56,
-            'stock' => 50,
-            'name' => 'WhatsApp',
         ]);
 
         $mockSmsPool->shouldReceive('getValidPools')
@@ -1495,7 +1489,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $this->assertEquals(409, $response->getStatusCode());
         $this->assertTrue($response->getData(true)['price_changed']);
         $user->refresh();
-        // Fully refunded: balance remains 10000.0
+        // No wallet debit occurred because the updated price needs customer confirmation.
         $this->assertEquals(10000.0, (float)$user->balance);
     }
     public function test_sms_pool_valid_pool_names_are_joined_to_live_price_rows_by_pool_id(): void
