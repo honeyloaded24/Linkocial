@@ -747,7 +747,7 @@ class VirtualNumberController extends Controller
                     // Preserve SMSPool's native automatic cheapest-pool routing.
                     // Explicit pool forcing is avoided because pool metadata can be stale.
                     try {
-                        $buyResponse = $this->smspool->buyNumber($country, $productId, null, 0, null);
+                        $buyResponse = $this->smspool->buyNumber($country, $productId, $maxAllowedProviderUsd, 0, null);
                     } catch (\App\Exceptions\ProviderTimeoutException $timeoutEx) {
                         // CRITICAL FINANCIAL SAFETY – TIMEOUT HANDLING:
                         // A network timeout means we do NOT know whether SMSPool created a number or not.
