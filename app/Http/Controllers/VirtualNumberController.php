@@ -1178,7 +1178,9 @@ class VirtualNumberController extends Controller
             if ($actualCostUsd <= 0) {
                 $actualCostUsd = (float) ($buyResponse['provider_quote_usd'] ?? 0);
             }
-            if ($actualCostUsd <= 0 && $server === 'server2') {
+            if ($actualCostUsd <= 0 && in_array($server, ['server1', 'server2'], true)) {
+                // SMSPool/Grizzly may omit cost in the activation response; use
+                // the live provider quote selected immediately before purchase.
                 $actualCostUsd = (float) $activeWholesalePrice;
             }
             if ($actualCostUsd <= 0 && $server === 'server4') {
@@ -1274,8 +1276,11 @@ class VirtualNumberController extends Controller
                 ], 500);
             }
 
-            // User is charged the exact contracted retail quote confirmed on screen
-            $finalUserCostUsd = $finalCheckCost;
+            // Server 1 retail is recalculated from the actual SMSPool charge plus
+            // Linkocial's configured markup. Other servers retain existing pricing.
+            $finalUserCostUsd = $server === 'server1'
+                ? $this->calculateRetailPrice($actualCostUsd)
+                : $finalCheckCost;
 
             // Database Transaction for finalizing order and transaction
             DB::beginTransaction();
@@ -1286,6 +1291,55 @@ class VirtualNumberController extends Controller
                 $operatorLabel = $server === 'server2' ? 'Server 2' : ($server === 'server3' ? 'Server 3' : ($server === 'server4' ? 'Server 4' : 'Server 1'));
 
                 $lockedOrder = \App\Models\VirtualNumberOrder::where('id', $attemptRecord->id)->lockForUpdate()->first();
+
+                // Adjust the Server 1 wallet debit to the actual SMSPool price plus
+                // Linkocial markup, keeping the adjustment and activation atomic.
+                if ($server === 'server1') {
+                    $priceDelta = round($finalUserCostUsd - $finalCheckCost, 2);
+                    if ($priceDelta > 0) {
+                        if (!$lockedUser->deductBalance($priceDelta)) {
+                            $lockedOrder->update([
+                                'api_order_id' => (string) $apiOrderId,
+                                'phone_number' => $phoneNumber,
+                                'provider_cost' => $actualCostUsd,
+                                'provider_quote_usd' => $activeWholesalePrice,
+                                'status' => 'unresolved',
+                                'sms_text' => 'SMSPool actual price exceeded the initial quote and the customer wallet could not cover the retail difference. Activation preserved for reconciliation; no additional debit was taken.',
+                            ]);
+                            DB::commit();
+
+                            return response()->json([
+                                'error' => 'SMSPool returned a higher-priced pool than the initial quote and your wallet does not cover the updated price. Your activation is preserved; please contact support.',
+                                'order_id' => $attemptRecord->id,
+                                'status' => 'unresolved',
+                                'updated_price' => $finalUserCostUsd,
+                            ], 202);
+                        }
+
+                        Transaction::add(
+                            $lockedUser->id,
+                            $priceDelta,
+                            'debit',
+                            'virtual_number',
+                            "SMSPool actual-price adjustment ({$serviceName} - {$country})",
+                            'VN-PRICE-ADJ-' . $attemptRecord->id,
+                            $attemptRecord->created_at
+                        );
+                    } elseif ($priceDelta < 0) {
+                        $priceCredit = abs($priceDelta);
+                        $lockedUser->addBalance($priceCredit);
+                        Transaction::add(
+                            $lockedUser->id,
+                            $priceCredit,
+                            'credit',
+                            'refund',
+                            "SMSPool lower-price adjustment ({$serviceName} - {$country})",
+                            'VN-PRICE-ADJ-REF-' . $attemptRecord->id,
+                            $attemptRecord->created_at
+                        );
+                    }
+                }
+
                 $this->persistConfirmedActivation($lockedOrder, [
                     'api_order_id' => (string) $apiOrderId,
                     'phone_number' => $phoneNumber,
