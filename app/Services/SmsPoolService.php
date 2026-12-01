@@ -53,7 +53,7 @@ class SmsPoolService
      * Get pricing for services in a specific country, or all countries if null.
      * Endpoint: POST /request/pricing
      */
-    public function getPricesForCountry(string|int|null $country = null, string|int|null $service = null): array
+    public function getPricesForCountry(string|int|null $country = null): array
     {
         $params = [
             'key' => $this->apiKey,
@@ -62,10 +62,6 @@ class SmsPoolService
         if ($country !== null) {
             $params['country'] = $country;
         }
-        if ($service !== null) {
-            $params['service'] = $service;
-        }
-
         $response = Http::asForm()->timeout(180)->post("{$this->baseUrl}/request/pricing", $params);
 
         if ($response->failed()) {
@@ -130,6 +126,33 @@ class SmsPoolService
     }
 
     /**
+     * Retrieve current per-pool prices for one country/service pair.
+     * Endpoint: POST /request/pricing
+     *
+     * SMSPool returns rows shaped like {service, country, pool, price}.
+     */
+    protected function getPoolPricingRows(string|int $country, string|int $service): array
+    {
+        $response = Http::asForm()->timeout(10)->post("{$this->baseUrl}/request/pricing", [
+            'key' => $this->apiKey,
+            'country' => $country,
+            'service' => $service,
+        ]);
+
+        if ($response->failed()) {
+            Log::warning('SMSPool per-pool pricing request failed', [
+                'country' => (string) $country,
+                'service' => (string) $service,
+                'response' => $response->body(),
+            ]);
+            return [];
+        }
+
+        $rows = $response->json();
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
      * Retrieve valid available pools with pricing for a given country and service.
      * Endpoint: POST /pool/retrieve_valid
      */
@@ -179,7 +202,7 @@ class SmsPoolService
                     // /pool/retrieve_valid supplies the valid pool IDs/names;
                     // /request/pricing supplies the live per-pool USD prices.
                     // Join them by pool ID instead of treating the pool map as priced.
-                    $pricingRows = $this->getPricesForCountry($country, $service);
+                    $pricingRows = $this->getPoolPricingRows($country, $service);
                     $pricesByPool = [];
                     foreach ($pricingRows as $pricingRow) {
                         if (!is_array($pricingRow)) {
