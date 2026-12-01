@@ -614,8 +614,8 @@ class VirtualNumberController extends Controller
             // wallet debit or purchase-attempt ledger entry is created.
             if ($server === 'server1') {
                 $providerRate = max(1.0, $this->getProviderRate());
-                $pricingSettings = app(\App\\Services\\ProductPricingService::class)
-                    ->getPricingSettings(\App\\Services\\ProductPricingService::PRODUCT_VIRTUAL_NUMBERS);
+                $pricingSettings = app(\App\Services\\ProductPricingService::class)
+                    ->getPricingSettings(\App\Services\\ProductPricingService::PRODUCT_VIRTUAL_NUMBERS);
                 $configuredMinProfit = $pricingSettings->getMinProfit();
                 $minRequiredProfitNgn = ($configuredMinProfit !== null && $configuredMinProfit > 0)
                     ? (float) $configuredMinProfit
