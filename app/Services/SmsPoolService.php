@@ -53,7 +53,7 @@ class SmsPoolService
      * Get pricing for services in a specific country, or all countries if null.
      * Endpoint: POST /request/pricing
      */
-    public function getPricesForCountry(string|int|null $country = null): array
+    public function getPricesForCountry(string|int|null $country = null, string|int|null $service = null): array
     {
         $params = [
             'key' => $this->apiKey,
@@ -61,6 +61,9 @@ class SmsPoolService
 
         if ($country !== null) {
             $params['country'] = $country;
+        }
+        if ($service !== null) {
+            $params['service'] = $service;
         }
 
         $response = Http::asForm()->timeout(180)->post("{$this->baseUrl}/request/pricing", $params);
@@ -172,6 +175,30 @@ class SmsPoolService
                             ];
                         }
                     }
+
+                    // /pool/retrieve_valid supplies the valid pool IDs/names;
+                    // /request/pricing supplies the live per-pool USD prices.
+                    // Join them by pool ID instead of treating the pool map as priced.
+                    $pricingRows = $this->getPricesForCountry($country, $service);
+                    $pricesByPool = [];
+                    foreach ($pricingRows as $pricingRow) {
+                        if (!is_array($pricingRow)) {
+                            continue;
+                        }
+                        $pricingPoolId = $pricingRow['pool'] ?? $pricingRow['pool_id'] ?? null;
+                        $pricing = (float) ($pricingRow['price'] ?? $pricingRow['cost'] ?? 0);
+                        if ($pricingPoolId !== null && $pricing > 0) {
+                            $pricesByPool[(string) $pricingPoolId] = $pricing;
+                        }
+                    }
+
+                    foreach ($normalized as &$pool) {
+                        $poolId = (string) ($pool['pool_id'] ?? $pool['id'] ?? $pool['pool'] ?? '');
+                        if ($poolId !== '' && isset($pricesByPool[$poolId])) {
+                            $pool['price'] = $pricesByPool[$poolId];
+                        }
+                    }
+                    unset($pool);
 
                     return $normalized;
                 }
