@@ -297,8 +297,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $this->assertNotEquals($clientSubmittedPrice, $serverCalculatedCost);
     }
 
-    /**     * 12. The transaction record stores or references the provider price and pricing inputs used.
-     */
+    /**     * 12. The transaction record stores or references the provider price and pricing inputs used.     */
     public function test_transaction_description_records_audit_metadata(): void
     {
         $serviceName = 'WhatsApp';
@@ -597,8 +596,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $mockGrizzly = Mockery::mock(GrizzlySmsService::class);
 
         $mockSmsPool->shouldReceive('getPricesForCountry')->andReturn([            ['service' => '1', 'service_name' => 'WhatsApp', 'price' => 1.56]
-        ]);
-        $mockSmsPool->shouldReceive('getServiceLiveInfo')->andReturn([
+        ]);        $mockSmsPool->shouldReceive('getServiceLiveInfo')->andReturn([
             'price' => 1.95,
             'low_price' => 1.56,
             'stock' => 50,
@@ -897,8 +895,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
 
         $this->assertEquals(400, $response->getStatusCode());        $data = $response->getData(true);
         $this->assertStringContainsString('profit margin', $data['error']);
-        $user->refresh();
-        $this->assertEquals(10000.0, (float)$user->balance);
+        $user->refresh();        $this->assertEquals(10000.0, (float)$user->balance);
     }
 
     /**
@@ -1198,7 +1195,6 @@ class SmsPoolPricingOverchargeTest extends TestCase
 
         $this->artisan('vn:check-expired')
             ->assertExitCode(0);
-
         $order->refresh();
         $this->assertEquals('received', $order->status);
         $this->assertEquals('849201', $order->sms_code);
@@ -1498,7 +1494,6 @@ class SmsPoolPricingOverchargeTest extends TestCase
                 ['service' => '1', 'country' => '1', 'pool' => '2', 'price' => '1.96'],
             ], 200),
         ]);
-
         $pools = app(SmsPoolService::class)->getValidPools('1', '1');
         $this->assertSame('7', $pools[0]['pool_id']);
         $this->assertSame('Foxtrot', $pools[0]['name']);
@@ -1610,8 +1605,8 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $controller = new VirtualNumberController(
             $mockSmsPool,
             $mockGrizzly,
-            Mockery::mock(\\App\\Services\\SmsBowerService::class),
-            Mockery::mock(\\App\\Services\\DaisySmsService::class)
+            Mockery::mock(\App\Services\SmsBowerService::class),
+            Mockery::mock(\App\Services\DaisySmsService::class)
         );
         $response = $controller->purchase(new Request([
             'country' => '1',
