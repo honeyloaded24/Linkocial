@@ -297,8 +297,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $this->assertNotEquals($clientSubmittedPrice, $serverCalculatedCost);
     }
 
-    /**
-     * 12. The transaction record stores or references the provider price and pricing inputs used.
+    /**     * 12. The transaction record stores or references the provider price and pricing inputs used.
      */
     public function test_transaction_description_records_audit_metadata(): void
     {
@@ -597,8 +596,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $mockSmsPool = Mockery::mock(SmsPoolService::class);
         $mockGrizzly = Mockery::mock(GrizzlySmsService::class);
 
-        $mockSmsPool->shouldReceive('getPricesForCountry')->andReturn([
-            ['service' => '1', 'service_name' => 'WhatsApp', 'price' => 1.56]
+        $mockSmsPool->shouldReceive('getPricesForCountry')->andReturn([            ['service' => '1', 'service_name' => 'WhatsApp', 'price' => 1.56]
         ]);
         $mockSmsPool->shouldReceive('getServiceLiveInfo')->andReturn([
             'price' => 1.95,
@@ -897,8 +895,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $controller = new VirtualNumberController($mockSmsPool, $mockGrizzly);
         $response = $controller->purchase(new Request(['country' => '1', 'product' => '1', 'server' => 'server1']));
 
-        $this->assertEquals(400, $response->getStatusCode());
-        $data = $response->getData(true);
+        $this->assertEquals(400, $response->getStatusCode());        $data = $response->getData(true);
         $this->assertStringContainsString('profit margin', $data['error']);
         $user->refresh();
         $this->assertEquals(10000.0, (float)$user->balance);
@@ -1197,8 +1194,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
             'status' => 3,
         ]);
 
-        $this->app->instance(SmsPoolService::class, $mockSmsPool);
-        $this->app->instance(GrizzlySmsService::class, $mockGrizzly);
+        $this->app->instance(SmsPoolService::class, $mockSmsPool);        $this->app->instance(GrizzlySmsService::class, $mockGrizzly);
 
         $this->artisan('vn:check-expired')
             ->assertExitCode(0);
@@ -1497,8 +1493,7 @@ class SmsPoolPricingOverchargeTest extends TestCase
     {
         Setting::set('smspool_api_key', 'test-smspool-key');
         Http::fake([
-            'api.smspool.net/pool/retrieve_valid' => Http::response(['7' => 'Foxtrot', '2' => 'Sierra'], 200),
-            'api.smspool.net/request/pricing' => Http::response([
+            'api.smspool.net/pool/retrieve_valid' => Http::response(['7' => 'Foxtrot', '2' => 'Sierra'], 200),            'api.smspool.net/request/pricing' => Http::response([
                 ['service' => '1', 'country' => '1', 'pool' => '7', 'price' => '1.56'],
                 ['service' => '1', 'country' => '1', 'pool' => '2', 'price' => '1.96'],
             ], 200),
@@ -1564,4 +1559,77 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $this->assertSame(0, Transaction::where('user_id', $user->id)->count());
     }
 
+
+
+    public function test_sms_pool_cost_overrun_never_debits_customer_again_and_keeps_activation_available(): void
+    {
+        $user = User::factory()->create(['balance' => 10000.0]);
+        $this->actingAs($user);
+
+        $this->pricingService->updatePricingSettings(ProductPricingService::PRODUCT_VIRTUAL_NUMBERS, [
+            'currency' => 'USD',
+            'fix_rate' => 1380.0,
+            'pricing_mode' => 'fixed',
+            'fixed_markup' => 1000.0,
+            'min_profit' => 1000.0,
+            'rounding_rule' => '2_decimal',
+        ]);
+
+        $mockSmsPool = Mockery::mock(SmsPoolService::class);
+        $mockGrizzly = Mockery::mock(GrizzlySmsService::class);
+        $mockSmsPool->shouldReceive('getPricesForCountry')->with('1')->andReturn([
+            ['service' => '1', 'service_name' => 'WhatsApp', 'price' => 1.56],
+        ]);
+        $mockSmsPool->shouldReceive('getServiceLiveInfo')->with('1', '1')->andReturn([
+            'price' => 1.96,
+            'low_price' => 1.56,
+            'stock' => 50,
+            'name' => 'WhatsApp',
+        ]);
+        $mockSmsPool->shouldReceive('getValidPools')->with('1', '1')->once()->andReturn([
+            ['pool_id' => '2', 'name' => 'Sierra', 'price' => 1.96],
+        ]);
+        $mockSmsPool->shouldReceive('getCountries')->andReturn([
+            ['id' => '1', 'name' => 'United States'],
+        ]);
+        $mockSmsPool->shouldReceive('buyNumber')
+            ->with('1', '1', null, 0, '2')
+            ->once()
+            ->andReturn([
+                'success' => 1,
+                'order_id' => 'SIERRA_OVERRUN_ORDER_778',
+                'phonenumber' => '12025550778',
+                'cc' => '1',
+                'cost' => 2.20,
+                'country' => 'United States',
+                'service' => 'WhatsApp',
+                'time_left' => 1200,
+            ]);
+
+        $quotedPrice = round(1.96 * 1380.0 + 1000.0, 2);
+        $controller = new VirtualNumberController(
+            $mockSmsPool,
+            $mockGrizzly,
+            Mockery::mock(\\App\\Services\\SmsBowerService::class),
+            Mockery::mock(\\App\\Services\\DaisySmsService::class)
+        );
+        $response = $controller->purchase(new Request([
+            'country' => '1',
+            'product' => '1',
+            'server' => 'server1',
+            'expected_price' => $quotedPrice,
+        ]));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $user->refresh();
+        $this->assertSame(round(10000.0 - $quotedPrice, 2), (float) $user->balance);
+
+        $order = VirtualNumberOrder::where('api_order_id', 'SIERRA_OVERRUN_ORDER_778')->first();
+        $this->assertNotNull($order);
+        $this->assertSame('pending', $order->status);
+        $this->assertSame($quotedPrice, (float) $order->cost);
+        $this->assertSame(2.20, (float) $order->provider_cost);
+
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+    }
 }
