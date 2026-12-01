@@ -620,11 +620,11 @@ class VirtualNumberController extends Controller
                 ->where('status', 'unresolved')
                 ->where('server', $server);
 
-            // Server 4: if DaisySMS has already returned a real phone number, the
-            // rental is visible to the customer and must not block another purchase.
-            // Keep the duplicate-purchase protection only for attempts whose outcome
-            // is genuinely unknown (no phone number was returned).
-            if (in_array($server, ['server2', 'server4'], true)) {
+            // A provider-confirmed phone number means the activation is already
+            // visible in order history; it is not an unknown purchase attempt.
+            // Keep the duplicate-purchase guard for unresolved attempts that have
+            // not returned a real phone number. Apply this to Server 1 as well.
+            if (in_array($server, ['server1', 'server2', 'server4'], true)) {
                 // Confirmed provider numbers are real rentals, not unknown purchases.
                 // Only attempts without a returned number should block another purchase.
                 $unresolvedQuery->where(function ($query) {
