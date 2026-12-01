@@ -1687,16 +1687,16 @@ class VirtualNumberController extends Controller
 
             $provider = $this->getOrderProvider($order);
 
-            if (($order->provider_key ?? null) === 'daisysms') {
-                // DaisySMS's setStatus=8 endpoint is itself authoritative: it returns
-                // ACCESS_CANCEL only when cancellation succeeds, and ACCESS_READY when
-                // the rental is missing or has already received a code. Do not call
-                // getStatus first; that extra request can hit DaisySMS rate limits and
-                // prevent a valid cancellation request from ever being sent.
+            if (($order->server ?? null) === 'server1') {
+                // SMSPool /sms/cancel is authoritative and performs the provider refund.
+                // Avoid a separate /sms/check preflight that can race with an arriving SMS.
                 $provider->cancelOrder($order->api_order_id);
+                $this->refundOrder($order, true);
+            } elseif (($order->provider_key ?? null) === 'daisysms') {
+                $provider->cancelOrder($order->api_order_id);
+                $this->refundOrder($order);
             } else {
-                // Other providers require a separate status check before cancellation.
-                // If the provider reports an SMS or an unknown state, never refund.
+                // Other providers retain their existing status-check behavior.
                 $providerStatus = $provider->checkOrder($order->api_order_id);
                 $status = isset($providerStatus['status']) ? (int) $providerStatus['status'] : -1;
                 if ($status === 3) {
@@ -1706,8 +1706,8 @@ class VirtualNumberController extends Controller
                     return response()->json(['error' => 'The provider could not confirm that this number is still waiting for an SMS. Cancellation is blocked to protect your wallet. Please retry shortly.'], 409);
                 }
                 $provider->cancelOrder($order->api_order_id);
+                $this->refundOrder($order);
             }
-            $this->refundOrder($order);
             return response()->json(['success' => true, 'order' => $order->fresh()]);
         } catch (\Exception $e) {
             Log::error('Virtual number cancelOrder failed', ['order_id' => $order->id, 'error' => $e->getMessage()]);
@@ -1930,21 +1930,23 @@ class VirtualNumberController extends Controller
     /**
      * Internal method to refund user if number fails/cancels
      */
-    protected function refundOrder(VirtualNumberOrder $order)
+    protected function refundOrder(VirtualNumberOrder $order, bool $providerConfirmedRefund = false)
     {
-        DB::transaction(function () use ($order) {
+        DB::transaction(function () use ($order, $providerConfirmedRefund) {
             $lockedOrder = VirtualNumberOrder::where('id', $order->id)
                 ->lockForUpdate()
                 ->first();
 
-            // Guard: Cannot refund if order is not pending or if it has ever received an SMS
-            if (!$lockedOrder || $lockedOrder->status !== 'pending' || !empty($lockedOrder->sms_code)) {
+            // A provider-confirmed SMSPool cancellation includes a provider refund.
+            // Trust that confirmation even if a racing SMS poll stored a code locally.
+            if (!$lockedOrder || $lockedOrder->status !== 'pending'
+                || (!$providerConfirmedRefund && !empty($lockedOrder->sms_code))) {
                 return;
             }
 
             $lockedOrder->update(['status' => 'canceled']);
 
-            $lockedUser = \App\Models\User::where('id', $lockedOrder->user_id)
+            $lockedUser = \\App\\Models\\User::where('id', $lockedOrder->user_id)
                 ->lockForUpdate()
                 ->first();
 
