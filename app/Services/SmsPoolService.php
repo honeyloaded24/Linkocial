@@ -319,12 +319,12 @@ class SmsPoolService
                     'orderid' => $orderId,
                     'key' => $this->apiKey,
                 ]);
-            } catch (\\Throwable $e) {
+            } catch (\Throwable $e) {
                 Log::warning('SMSPool cancellation outcome is unknown', [
                     'orderid' => $orderId,
                     'error' => $e->getMessage(),
                 ]);
-                throw new \\RuntimeException('SMSPool cancellation could not be confirmed. The refund is pending provider confirmation; please retry shortly.', 0, $e);
+                throw new \RuntimeException('SMSPool cancellation could not be confirmed. The refund is pending provider confirmation; please retry shortly.', 0, $e);
             }
 
             if ($response->failed()) {
@@ -344,12 +344,12 @@ class SmsPoolService
             }
 
             Log::warning('SMSPool cancellation was not confirmed', ['orderid' => $orderId, 'response' => $data]);
-            throw new \\RuntimeException($message !== ''
+            throw new \RuntimeException($message !== ''
                 ? $message
                 : 'SMSPool did not confirm cancellation. No wallet refund was issued.');
         }
 
-        throw new \\RuntimeException('SMSPool cancellation is still time-locked. Please try again shortly.');
+        throw new \RuntimeException('SMSPool cancellation is still time-locked. Please try again shortly.');
     }
 
     /**
