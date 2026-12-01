@@ -329,9 +329,14 @@ class VirtualNumberRefundIntegrityTest extends TestCase
             'sms_text' => 'Cancellation not confirmed by provider. Refund withheld pending reconciliation.',
         ]);
 
-        $this->mock(SmsPoolService::class, function ($mock) {
-            $mock->shouldReceive('checkOrder')->once()->with('AUDIT-VN-CANCEL-TEXT')->andReturn(['status' => 1]);
-            $mock->shouldReceive('cancelOrder')->once()->with('AUDIT-VN-CANCEL-TEXT')->andReturn(['success' => 1]);
+        $this->mock(SmsPoolService::class, function ($mock) use ($order) {
+            $mock->shouldNotReceive('checkOrder');
+            $mock->shouldReceive('cancelOrder')->once()->with('AUDIT-VN-CANCEL-TEXT')->andReturnUsing(function () use ($order) {
+                // Simulate a racing poll persisting an SMS after the user clicked
+                // cancel but before the provider's successful cancellation response.
+                $order->update(['sms_code' => '654321']);
+                return ['success' => 1];
+            });
         });
         $this->mock(GrizzlySmsService::class);
 
