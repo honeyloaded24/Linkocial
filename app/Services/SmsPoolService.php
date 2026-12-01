@@ -311,31 +311,45 @@ class SmsPoolService
      */
     public function cancelOrder(string $orderId): array
     {
-        try {
-            $response = Http::asForm()->timeout(15)->post("{$this->baseUrl}/sms/cancel", [
-                'orderid' => $orderId,
-                'key' => $this->apiKey,
-            ]);
-        } catch (\Throwable $e) {
-            Log::warning('SMSPool cancellation outcome is unknown', [
-                'orderid' => $orderId,
-                'error' => $e->getMessage(),
-            ]);
-            throw new \RuntimeException('SMSPool cancellation could not be confirmed. Do not refund until provider status is verified.', 0, $e);
-        }
+        // SMSPool briefly time-locks cancellation immediately after purchase.
+        // Retry only that explicit response; never retry an ambiguous network failure.
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            try {
+                $response = Http::asForm()->timeout(15)->post("{$this->baseUrl}/sms/cancel", [
+                    'orderid' => $orderId,
+                    'key' => $this->apiKey,
+                ]);
+            } catch (\\Throwable $e) {
+                Log::warning('SMSPool cancellation outcome is unknown', [
+                    'orderid' => $orderId,
+                    'error' => $e->getMessage(),
+                ]);
+                throw new \\RuntimeException('SMSPool cancellation could not be confirmed. The refund is pending provider confirmation; please retry shortly.', 0, $e);
+            }
 
-        if ($response->failed()) {
-            Log::error('SMSPool cancelOrder failed', ['orderid' => $orderId, 'response' => $response->body()]);
-            $this->handleFailedResponse($response, 'Failed to cancel order on SMSPool');
-        }
+            if ($response->failed()) {
+                Log::error('SMSPool cancelOrder failed', ['orderid' => $orderId, 'response' => $response->body()]);
+                $this->handleFailedResponse($response, 'Failed to cancel order on SMSPool');
+            }
 
-        $data = $response->json();
-        if (!is_array($data) || !array_key_exists('success', $data) || (int) $data['success'] !== 1) {
+            $data = $response->json();
+            if (is_array($data) && (int) ($data['success'] ?? 0) === 1) {
+                return $data;
+            }
+
+            $message = is_array($data) ? (string) ($data['message'] ?? '') : '';
+            if ($attempt < 3 && stripos($message, 'cannot be cancelled yet') !== false) {
+                sleep(2);
+                continue;
+            }
+
             Log::warning('SMSPool cancellation was not confirmed', ['orderid' => $orderId, 'response' => $data]);
-            throw new \RuntimeException($data['message'] ?? 'SMSPool did not confirm cancellation. Do not refund until provider status is verified.');
+            throw new \\RuntimeException($message !== ''
+                ? $message
+                : 'SMSPool did not confirm cancellation. No wallet refund was issued.');
         }
 
-        return $data;
+        throw new \\RuntimeException('SMSPool cancellation is still time-locked. Please try again shortly.');
     }
 
     /**
