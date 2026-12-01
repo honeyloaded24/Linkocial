@@ -1207,21 +1207,8 @@ class VirtualNumberController extends Controller
                 $actualCostUsd = (float) $activeWholesalePrice;
             }
 
-            // If SMSPool reports a post-purchase cost above the safe ceiling, do not
-            // debit the customer again or hide a provider-confirmed activation.
-            // The customer has already accepted and paid the confirmed retail quote.
-            // Preserve the activation at that price and raise an admin-facing critical log.
-            if ($actualCostUsd > ($maxAllowedProviderUsd + 0.0001)) {
-                Log::critical('SMSPool actual provider cost exceeded the pre-purchase safe spend ceiling after issuing an activation. Customer charge remains at the confirmed quote; no additional debit will be attempted.', [
-                    'user_id' => $user->id,
-                    'order_id' => $attemptRecord->id,
-                    'provider_order_id' => $apiOrderId,
-                    'provider_quote_usd' => $activeWholesalePrice,
-                    'actual_provider_cost_usd' => $actualCostUsd,
-                    'max_allowed_provider_usd' => $maxAllowedProviderUsd,
-                    'customer_paid_ngn' => $finalCheckCost,
-                ]);
-            }
+            // The confirmed retail quote is final for this activation. Never
+            // create a second customer debit because of a provider-side variance.
 
             // Resolve human-friendly country name from provider list
             $countryName = null;
