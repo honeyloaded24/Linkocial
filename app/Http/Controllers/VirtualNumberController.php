@@ -500,6 +500,7 @@ class VirtualNumberController extends Controller
             }
 
             $activeWholesalePrice = $cheapestPrice;
+            $server1LivePriceVerified = false;
 
             // Server 3 must revalidate live stock and pricing against current Gold IDs
             // before any wallet debit or purchase-attempt ledger entry is created.
@@ -538,6 +539,7 @@ class VirtualNumberController extends Controller
 
                 if (!empty($validPoolPrices)) {
                     $activeWholesalePrice = min($validPoolPrices);
+                    $server1LivePriceVerified = true;
                     Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(5));
                     usort($validPoolCandidates, fn ($a, $b) => $a['price'] <=> $b['price']);
                     $server1PreferredPool = $validPoolCandidates[0]['id'] ?? null;
@@ -554,10 +556,27 @@ class VirtualNumberController extends Controller
                     if (empty($validPoolPrices)) {
                         if (isset($liveInfo['low_price']) && (float) $liveInfo['low_price'] > 0) {
                             $activeWholesalePrice = (float) $liveInfo['low_price'];
+                            $server1LivePriceVerified = true;
                         } elseif (isset($liveInfo['price']) && (float) $liveInfo['price'] > 0) {
                             $activeWholesalePrice = (float) $liveInfo['price'];
+                            $server1LivePriceVerified = true;
                         }
                     }
+                }
+
+                // Never charge from the cached catalogue when SMSPool has not
+                // returned a current price from either its pool pricing or live quote API.
+                if (!$server1LivePriceVerified) {
+                    Log::warning('SMSPool purchase blocked because no verified live price was available.', [
+                        'country' => (string) $country,
+                        'service' => (string) $productId,
+                        'valid_pool_count' => count($livePools),
+                        'live_info_available' => $liveInfo !== null,
+                    ]);
+                    return response()->json([
+                        'error' => 'SMSPool could not verify the current price for this service. Your wallet was not charged. Please refresh and try again shortly.',
+                        'price_unavailable' => true,
+                    ], 503);
                 }
             }
 
@@ -2066,57 +2085,72 @@ class VirtualNumberController extends Controller
                 $stockCount = (int) ($liveGoldOffer['stock'] ?? 0);
             }
 
-            // For Server 1 (SMSPool): query real-time live price & stock availability directly on customer pick
+            // For Server 1 (SMSPool), require a verified live wholesale price.
+            // /pool/retrieve_valid supplies valid pool IDs/names; getValidPools joins
+            // those IDs to /request/pricing rows to attach each live USD price.
             if ($server === 'server1') {
                 $livePools = $this->smspool->getValidPools($country, $productId);
-                if (!empty($livePools)) {
-                    $validPoolPrices = [];
-                    foreach ($livePools as $p) {
-                        if (!is_array($p)) {
-                            continue;
-                        }
-                        $pPrice = (float)($p['price'] ?? $p['cost'] ?? $p['rate'] ?? 0);
-                        if (isset($p['stock']) && (int)$p['stock'] <= 0) {
-                            continue;
-                        }
-                        if ($pPrice > 0) {
-                            $validPoolPrices[] = $pPrice;
-                        }
+                $validPoolPrices = [];
+                foreach ($livePools as $p) {
+                    if (!is_array($p)) {
+                        continue;
                     }
-                    if (!empty($validPoolPrices)) {
-                        $activeWholesalePrice = min($validPoolPrices);
-                        Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(5));
+                    $pPrice = (float) ($p['price'] ?? $p['cost'] ?? $p['rate'] ?? 0);
+                    if (isset($p['stock']) && (int) $p['stock'] <= 0) {
+                        continue;
+                    }
+                    if ($pPrice > 0) {
+                        $validPoolPrices[] = $pPrice;
                     }
                 }
 
-                $liveInfo = $this->smspool->getServiceLiveInfo($productId, $country);
+                $server1LivePriceVerified = false;
+                if (!empty($validPoolPrices)) {
+                    $activeWholesalePrice = min($validPoolPrices);
+                    $server1LivePriceVerified = true;
+                    Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(5));
+                }
 
+                $liveInfo = $this->smspool->getServiceLiveInfo($productId, $country);
                 if ($liveInfo !== null) {
                     $stockCount = $liveInfo['stock'] ?? 0;
                     $successRate = $liveInfo['success_rate'] ?? null;
 
-                    // If provider explicitly reports 0 stock and no valid pools exist, notify customer immediately
-                    if ($stockCount <= 0 && empty($livePools)) {
+                    if ($stockCount <= 0 && empty($validPoolPrices)) {
                         return response()->json([
                             'success' => false,
                             'out_of_stock' => true,
                             'stock' => 0,
                             'service_name' => $serviceName,
                             'message' => "{$serviceName} is currently out of stock for this country on Server 1. Please select another country or try Server 2."
-                        ]);
+                        ], 409);
                     }
 
-                    // Fall back to liveInfo low_price/price if getValidPools returned no pricing
-                    if (empty($livePools)) {
-                        if (isset($liveInfo['low_price']) && (float)$liveInfo['low_price'] > 0) {
-                            $activeWholesalePrice = (float)$liveInfo['low_price'];
-                        } elseif (isset($liveInfo['price']) && (float)$liveInfo['price'] > 0) {
-                            $activeWholesalePrice = (float)$liveInfo['price'];
+                    if (empty($validPoolPrices)) {
+                        if (isset($liveInfo['low_price']) && (float) $liveInfo['low_price'] > 0) {
+                            $activeWholesalePrice = (float) $liveInfo['low_price'];
+                            $server1LivePriceVerified = true;
+                        } elseif (isset($liveInfo['price']) && (float) $liveInfo['price'] > 0) {
+                            $activeWholesalePrice = (float) $liveInfo['price'];
+                            $server1LivePriceVerified = true;
                         }
-                        Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(5));
                     }
-                } elseif (empty($livePools) && count($allPoolPrices) > 0) {
-                    $activeWholesalePrice = min($allPoolPrices);
+                }
+
+                if (!$server1LivePriceVerified) {
+                    Log::warning('SMSPool live quote unavailable; refusing to display cached catalogue price.', [
+                        'country' => (string) $country,
+                        'service' => (string) $productId,
+                        'valid_pool_count' => count($livePools),
+                        'live_info_available' => $liveInfo !== null,
+                    ]);
+                    return response()->json([
+                        'success' => false,
+                        'out_of_stock' => false,
+                        'price_unavailable' => true,
+                        'service_name' => $serviceName,
+                        'message' => 'SMSPool could not verify the current price. Please refresh and try again shortly.',
+                    ], 503);
                 }
             }
 
