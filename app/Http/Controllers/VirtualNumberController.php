@@ -297,7 +297,6 @@ class VirtualNumberController extends Controller
             }
             return response()->json(Cache::get($staleKey, []));
         }
-
         if ($server === 'server4') {
             if (empty(\App\Models\Setting::get('daisysms_api_key'))) {
                 return response()->json([]);
@@ -597,8 +596,7 @@ class VirtualNumberController extends Controller
                 $freshOffer = collect($freshRows)->firstWhere('service', (string) $productId);
                 if (!$freshOffer || (int) ($freshOffer['stock'] ?? 0) <= 0 || (float) ($freshOffer['price'] ?? 0) <= 0) {
                     return response()->json([
-                        'error' => 'This DaisySMS service is temporarily unavailable or out of stock. Please refresh the quote and try again.',
-                        'out_of_stock' => true,
+                        'error' => 'This DaisySMS service is temporarily unavailable or out of stock. Please refresh the quote and try again.',                        'out_of_stock' => true,
                     ], 400);
                 }
                 $activeWholesalePrice = (float) $freshOffer['price'];
@@ -740,7 +738,7 @@ class VirtualNumberController extends Controller
             // Decimal Rounding Safety: floor to 2 decimal places to guarantee ceiling is never exceeded
             $maxAllowedProviderUsd = floor(($maxSpendNgn / $providerRate) * 100) / 100;
 
-            if ($server !== 'server1' && $maxAllowedProviderUsd <= 0.0) {
+            if ($maxAllowedProviderUsd <= 0.0) {
                 // Refund and reject immediately if provider spending ceiling cannot maintain profit
                 DB::beginTransaction();
                 try {
@@ -898,7 +896,6 @@ class VirtualNumberController extends Controller
                                 usort($validPools, function ($a, $b) {
                                     return (float) $a['price'] <=> (float) $b['price'];
                                 });
-
                                 $exhaustedPools = [];
                                 if (stripos($firstError, 'foxtrot') !== false) $exhaustedPools[] = 'foxtrot';
                                 if (stripos($firstError, 'sierra') !== false) $exhaustedPools[] = 'sierra';
@@ -1197,8 +1194,7 @@ class VirtualNumberController extends Controller
             }
             $actualCostUsd = (float) ($buyResponse['cost'] ?? 0);
             if ($actualCostUsd <= 0) {
-                $actualCostUsd = (float) ($buyResponse['provider_quote_usd'] ?? 0);
-            }
+                $actualCostUsd = (float) ($buyResponse['provider_quote_usd'] ?? 0);            }
             if ($actualCostUsd <= 0 && in_array($server, ['server1', 'server2'], true)) {
                 // SMSPool/Grizzly may omit cost in the activation response; use
                 // the live provider quote selected immediately before purchase.
@@ -1210,34 +1206,20 @@ class VirtualNumberController extends Controller
                 $actualCostUsd = (float) $activeWholesalePrice;
             }
 
-            // All providers are called without stale provider-side price caps.
-            // Live quotes and the configured minimum-profit ceiling are validated
-            // before purchase; if the provider's actual charge changes beyond that
-            // ceiling after issuing an activation, preserve it for reconciliation.
-            if ($server !== 'server1' && $actualCostUsd > ($maxAllowedProviderUsd + 0.0001)) {
-                $safePhone = str_starts_with($providerPhoneNumber, '+')
-                    ? '+' . preg_replace('/\D+/', '', $providerPhoneNumber)
-                    : '+' . ($buyResponse['cc'] ?? '') . preg_replace('/\D+/', '', $providerPhoneNumber);
-
-                DB::transaction(function () use ($attemptRecord, $apiOrderId, $safePhone, $actualCostUsd, $activeWholesalePrice) {
-                    $lockedOrder = VirtualNumberOrder::where('id', $attemptRecord->id)->lockForUpdate()->first();
-                    if ($lockedOrder && $lockedOrder->status === 'processing') {
-                        $lockedOrder->update([
-                            'api_order_id' => (string) $apiOrderId,
-                            'phone_number' => $safePhone,
-                            'provider_cost' => $actualCostUsd,
-                            'provider_quote_usd' => $activeWholesalePrice,
-                            'status' => 'unresolved',
-                            'sms_text' => 'Provider confirmed the activation, but its actual charge exceeded the pre-purchase safe spend ceiling. Activation and customer payment preserved for reconciliation; no automatic refund.',
-                        ]);
-                    }
-                });
-
-                return response()->json([
-                    'error' => 'The carrier issued the number above the confirmed safe spending limit. Your payment and activation have been preserved while the order is verified. Please contact support before purchasing again.',
+            // If SMSPool reports a post-purchase cost above the safe ceiling, do not
+            // debit the customer again or hide a provider-confirmed activation.
+            // The customer has already accepted and paid the confirmed retail quote.
+            // Preserve the activation at that price and raise an admin-facing critical log.
+            if ($actualCostUsd > ($maxAllowedProviderUsd + 0.0001)) {
+                Log::critical('SMSPool actual provider cost exceeded the pre-purchase safe spend ceiling after issuing an activation. Customer charge remains at the confirmed quote; no additional debit will be attempted.', [
+                    'user_id' => $user->id,
                     'order_id' => $attemptRecord->id,
-                    'status' => 'unresolved',
-                ], 202);
+                    'provider_order_id' => $apiOrderId,
+                    'provider_quote_usd' => $activeWholesalePrice,
+                    'actual_provider_cost_usd' => $actualCostUsd,
+                    'max_allowed_provider_usd' => $maxAllowedProviderUsd,
+                    'customer_paid_ngn' => $finalCheckCost,
+                ]);
             }
 
             // Resolve human-friendly country name from provider list
@@ -1297,11 +1279,10 @@ class VirtualNumberController extends Controller
                 ], 500);
             }
 
-            // Server 1 retail is recalculated from the actual SMSPool charge plus
-            // Linkocial's configured markup. Other servers retain existing pricing.
-            $finalUserCostUsd = $server === 'server1'
-                ? $this->calculateRetailPrice($actualCostUsd)
-                : $finalCheckCost;
+            // The customer is charged exactly the confirmed pre-purchase quote.
+            // Provider-side price variance is recorded in provider_cost for reconciliation,
+            // never collected through a second post-purchase wallet debit.
+            $finalUserCostUsd = $finalCheckCost;
 
             // Database Transaction for finalizing order and transaction
             DB::beginTransaction();
@@ -1313,53 +1294,8 @@ class VirtualNumberController extends Controller
 
                 $lockedOrder = \App\Models\VirtualNumberOrder::where('id', $attemptRecord->id)->lockForUpdate()->first();
 
-                // Adjust the Server 1 wallet debit to the actual SMSPool price plus
-                // Linkocial markup, keeping the adjustment and activation atomic.
-                if ($server === 'server1') {
-                    $priceDelta = round($finalUserCostUsd - $finalCheckCost, 2);
-                    if ($priceDelta > 0) {
-                        if (!$lockedUser->deductBalance($priceDelta)) {
-                            $lockedOrder->update([
-                                'api_order_id' => (string) $apiOrderId,
-                                'phone_number' => $phoneNumber,
-                                'provider_cost' => $actualCostUsd,
-                                'provider_quote_usd' => $activeWholesalePrice,
-                                'status' => 'unresolved',
-                                'sms_text' => 'SMSPool actual price exceeded the initial quote and the customer wallet could not cover the retail difference. Activation preserved for reconciliation; no additional debit was taken.',
-                            ]);
-                            DB::commit();
-
-                            return response()->json([
-                                'error' => 'SMSPool returned a higher-priced pool than the initial quote and your wallet does not cover the updated price. Your activation is preserved; please contact support.',
-                                'order_id' => $attemptRecord->id,
-                                'status' => 'unresolved',
-                                'updated_price' => $finalUserCostUsd,
-                            ], 202);
-                        }
-
-                        Transaction::add(
-                            $lockedUser->id,
-                            $priceDelta,
-                            'debit',
-                            'virtual_number',
-                            "SMSPool actual-price adjustment ({$serviceName} - {$country})",
-                            'VN-PRICE-ADJ-' . $attemptRecord->id,
-                            $attemptRecord->created_at
-                        );
-                    } elseif ($priceDelta < 0) {
-                        $priceCredit = abs($priceDelta);
-                        $lockedUser->addBalance($priceCredit);
-                        Transaction::add(
-                            $lockedUser->id,
-                            $priceCredit,
-                            'credit',
-                            'refund',
-                            "SMSPool lower-price adjustment ({$serviceName} - {$country})",
-                            'VN-PRICE-ADJ-REF-' . $attemptRecord->id,
-                            $attemptRecord->created_at
-                        );
-                    }
-                }
+                // No post-purchase wallet adjustment: the customer has paid the
+                // confirmed quote, and provider variance is retained for reconciliation.
 
                 $this->persistConfirmedActivation($lockedOrder, [
                     'api_order_id' => (string) $apiOrderId,
@@ -1497,8 +1433,7 @@ class VirtualNumberController extends Controller
                 $userFacingError = "This service is temporarily unavailable due to carrier pricing updates. Your wallet was not charged. Please refresh for an updated quote or select Server 2.";
             } elseif (stripos($rawError, 'occupied') !== false || stripos($rawError, 'out of stock') !== false || stripos($rawError, 'no numbers') !== false) {
                 $userFacingError = "All number slots are temporarily occupied for this service. Your wallet was not charged. Please try again in a few minutes or switch to Server 2.";
-            } elseif (stripos($rawError, 'Insufficient') !== false) {
-                $userFacingError = "Service is temporarily unavailable due to routine replenishment. Your wallet was not charged. Please select another route or try again shortly.";
+            } elseif (stripos($rawError, 'Insufficient') !== false) {                $userFacingError = "Service is temporarily unavailable due to routine replenishment. Your wallet was not charged. Please select another route or try again shortly.";
             } else {
                 $userFacingError = "This service is temporarily unavailable. Your wallet was not charged. Please try again shortly or select Server 2. <a href=\"{$ticketsUrl}\" class=\"alert-link text-decoration-underline fw-bold\">Contact support</a> if this persists.";
             }
@@ -1797,8 +1732,7 @@ class VirtualNumberController extends Controller
                         $feeReference
                     );
 
-                    $lockedOrder->update([
-                        'daisy_extra_activation_status' => 'requesting',
+                    $lockedOrder->update([                        'daisy_extra_activation_status' => 'requesting',
                         'daisy_extra_activation_requested_at' => now(),
                         'daisy_extra_activation_fee' => $feeNgn,
                     ]);
@@ -2097,8 +2031,7 @@ class VirtualNumberController extends Controller
                     }
                     $pPrice = (float) ($p['price'] ?? $p['cost'] ?? $p['rate'] ?? 0);
                     if (isset($p['stock']) && (int) $p['stock'] <= 0) {
-                        continue;
-                    }
+                        continue;                    }
                     if ($pPrice > 0) {
                         $validPoolPrices[] = $pPrice;
                     }
