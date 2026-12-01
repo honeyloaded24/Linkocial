@@ -527,9 +527,11 @@ class VirtualNumberController extends Controller
                     $poolPrice = (float) ($pool['price'] ?? $pool['cost'] ?? $pool['rate'] ?? 0);
                     if ($poolPrice > 0 && (!isset($pool['stock']) || (int) $pool['stock'] > 0)) {
                         $validPoolPrices[] = $poolPrice;
-                        $poolName = (string) ($pool['name'] ?? $pool['pool_name'] ?? $pool['pool'] ?? '');
-                        if ($poolName !== '') {
-                            $validPoolCandidates[] = ['name' => $poolName, 'price' => $poolPrice];
+                        $poolName = (string) ($pool['name'] ?? $pool['pool_name'] ?? '');
+                        $poolId = $pool['pool_id'] ?? $pool['id'] ?? $pool['pool'] ?? null;
+                        if ($poolName !== '' && $poolId !== null && (string) $poolId !== '') {
+                            // SMSPool's purchase API expects the pool ID, not its display name.
+                            $validPoolCandidates[] = ['id' => (string) $poolId, 'name' => $poolName, 'price' => $poolPrice];
                         }
                     }
                 }
@@ -538,7 +540,7 @@ class VirtualNumberController extends Controller
                     $activeWholesalePrice = min($validPoolPrices);
                     Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(5));
                     usort($validPoolCandidates, fn ($a, $b) => $a['price'] <=> $b['price']);
-                    $server1PreferredPool = $validPoolCandidates[0]['name'] ?? null;
+                    $server1PreferredPool = $validPoolCandidates[0]['id'] ?? null;
                 }
 
                 $liveInfo = $this->smspool->getServiceLiveInfo($productId, $country);
@@ -927,7 +929,7 @@ class VirtualNumberController extends Controller
                                         }
 
                                     try {
-                                        $fallbackResponse = $this->smspool->buyNumber($country, $productId, null, 0, (string)$cName);
+                                        $fallbackResponse = $this->smspool->buyNumber($country, $productId, null, 0, (string)$cId);
                                         Log::info("SMSPool intelligent fallback succeeded with pool {$cName} ({$cId}) at cost {$cPrice}");
                                         break;
                                     } catch (\Exception $fallbackEx) {
