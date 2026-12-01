@@ -926,8 +926,6 @@ class VirtualNumberController extends Controller
                                             ], 409);
                                         }
 
-                                    }
-
                                     try {
                                         $fallbackResponse = $this->smspool->buyNumber($country, $productId, null, 0, (string)$cName);
                                         Log::info("SMSPool intelligent fallback succeeded with pool {$cName} ({$cId}) at cost {$cPrice}");
