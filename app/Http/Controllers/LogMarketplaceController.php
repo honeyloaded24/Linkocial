@@ -387,13 +387,22 @@ class LogMarketplaceController extends Controller
             } elseif (!empty($response['ambiguous'])) {
                 // A timeout/connection failure after submission may still have created
                 // the provider order. Keep the charge and mark it for reconciliation.
-                $order->update([
+                $processingUpdate = [
                     'status' => 'processing',
                     'delivered_items' => json_encode([
                         'provider_outcome' => 'unconfirmed',
+                        'provider_order_id' => $response['provider_order_id'] ?? null,
                         'message' => 'Provider outcome is uncertain; order requires reconciliation.',
-                    ]),
-                ]);
+                    ], JSON_UNESCAPED_SLASHES),
+                ];
+
+                if (str_starts_with((string) $product->api_product_key, 'rakibsocials:')
+                    && Schema::hasColumn('log_orders', 'provider_order_id')
+                    && !empty($response['provider_order_id'])) {
+                    $processingUpdate['provider_order_id'] = (string) $response['provider_order_id'];
+                }
+
+                $order->update($processingUpdate);
 
                 return back()->with('error', 'Your purchase is being verified. Your wallet has not been refunded because the provider outcome is uncertain. Please check order history before retrying.');
             } else {
