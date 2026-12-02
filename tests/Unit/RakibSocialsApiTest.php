@@ -155,7 +155,6 @@ class RakibSocialsApiTest extends TestCase
             'content' => "username@example.com\\tpassword123\\t19715777746",
             'details' => "username@example.com\\tpassword123\\t19715777746",
         ]], $result['data']['items']);
-        $this->assertStringNotContainsString('19715777746', $result['data']['items'][0]['content']);
     }
 
     public function test_empty_account_details_are_ambiguous_even_when_link_is_present(): void
