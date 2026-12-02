@@ -64,35 +64,21 @@ class AdminLogMarketplaceController extends Controller
 
     public function sync(Request $request)
     {
-        $results = [];
-        $fadded = app(\App\Services\FaddedApi::class);
-        $rakib = app(\App\Services\RakibSocialsApi::class);
+        $rakib = app(\\App\\Services\\RakibSocialsApi::class);
 
-        if ($fadded->isConfigured()) {
-            try {
-                $exitCode = Artisan::call('fadded:sync');
-                $results[] = trim(Artisan::output()) ?: ($exitCode === 0 ? 'Fadded sync completed.' : 'Fadded sync failed.');
-            } catch (\Throwable $e) {
-                Log::error('Fadded sync error: ' . $e->getMessage());
-                $results[] = 'Fadded sync failed. Check application logs.';
-            }
-        }
-
-        if ($rakib->isConfigured()) {
-            try {
-                $exitCode = Artisan::call('rakibsocials:sync');
-                $results[] = trim(Artisan::output()) ?: ($exitCode === 0 ? 'Rakib Socials sync completed.' : 'Rakib Socials sync failed.');
-            } catch (\Throwable $e) {
-                Log::error('Rakib Socials sync error: ' . $e->getMessage());
-                $results[] = 'Rakib Socials sync failed. Check application logs.';
-            }
-        }
-
-        if (empty($results)) {
+        if (!$rakib->isConfigured()) {
             return redirect()->route('hq.logs.index')->with('error', 'No Logs Marketplace API is configured. Add your Rakib Socials API key first.');
         }
 
-        return redirect()->route('hq.logs.index')->with('success', implode(' | ', $results));
+        try {
+            $exitCode = Artisan::call('rakibsocials:sync');
+            $message = trim(Artisan::output()) ?: ($exitCode === 0 ? 'Rakib Socials sync completed.' : 'Rakib Socials sync failed.');
+        } catch (\\Throwable $e) {
+            Log::error('Rakib Socials sync error: ' . $e->getMessage());
+            $message = 'Rakib Socials sync failed. Check application logs.';
+        }
+
+        return redirect()->route('hq.logs.index')->with($exitCode ?? 1 ? 'success' : 'error', $message);
     }
 
     public function saveRakibSettings(Request $request)
