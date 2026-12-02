@@ -144,7 +144,18 @@ class RakibSocialsApi
             // delivery when a successful response contains the requested credentials.
             $keys = $payload['keys'] ?? null;
             $normalizedKeys = is_array($keys)
-                ? array_values(array_map(fn ($key) => is_string($key) ? trim($key) : '', $keys))
+                ? array_values(array_map(function ($key) {
+                    // Rakib may return each account as an object containing
+                    // "details" and a separate "link". Only details are
+                    // customer credentials; the link is not part of delivery.
+                    if (is_array($key)) {
+                        return isset($key['details']) && is_string($key['details'])
+                            ? trim($key['details'])
+                            : '';
+                    }
+
+                    return is_string($key) ? trim($key) : '';
+                }, $keys))
                 : [];
 
             $validKeys = count($normalizedKeys) === $quantity
