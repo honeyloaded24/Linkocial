@@ -138,24 +138,46 @@ class RakibSocialsApi
             }
 
             $payload = $response->json();
-            $keys = $payload['keys'] ?? [];
-            if (!is_array($keys) || count($keys) !== $quantity || count(array_filter($keys, fn ($key) => is_string($key) && trim($key) !== '')) !== $quantity) {
+
+            // Rakib documents HTTP 201 with order_id, product, quantity, charge and keys.
+            // Validate the complete delivery payload before allowing the controller to
+            // mark the order completed or release credentials to the customer.
+            $keys = $payload['keys'] ?? null;
+            $normalizedKeys = is_array($keys)
+                ? array_values(array_map(fn ($key) => is_string($key) ? trim($key) : '', $keys))
+                : [];
+
+            $validOrderId = isset($payload['order_id']) && (string) $payload['order_id'] !== '';
+            $validQuantity = isset($payload['quantity']) && (int) $payload['quantity'] === $quantity;
+            $validKeys = count($normalizedKeys) === $quantity
+                && count(array_filter($normalizedKeys, fn ($key) => $key !== '')) === $quantity;
+
+            if (!$validOrderId || !$validQuantity || !$validKeys) {
+                Log::error('Rakib Socials returned an invalid successful purchase payload.', [
+                    'http_status' => $response->status(),
+                    'order_id_present' => $validOrderId,
+                    'quantity_matches' => $validQuantity,
+                    'expected_key_count' => $quantity,
+                    'received_key_count' => count($normalizedKeys),
+                ]);
+
                 return [
                     'success' => false,
                     'ambiguous' => true,
                     'code' => 'INCOMPLETE_DELIVERY',
-                    'admin_message' => 'Rakib Socials accepted the purchase but returned an incomplete keys payload.',
-                    'customer_message' => 'Your purchase is being verified. Your wallet has not been refunded because delivery is unconfirmed.',
-                    'message' => 'Provider accepted the order but key delivery is incomplete.',
+                    'admin_message' => 'Rakib Socials returned HTTP ' . $response->status() . ' but its order ID, quantity or keys did not match the purchase.',
+                    'customer_message' => 'Your purchase is being verified. Your wallet has not been refunded because the provider outcome is uncertain.',
+                    'message' => 'Provider accepted the order but its delivery payload could not be safely validated.',
+                    'provider_order_id' => $payload['order_id'] ?? null,
                 ];
             }
 
             return [
                 'success' => true,
-                'data' => ['items' => array_map(fn ($key) => ['content' => $key, 'details' => $key], $keys)],
-                'provider_order_id' => $payload['order_id'] ?? null,
+                'data' => ['items' => array_map(fn ($key) => ['content' => $key, 'details' => $key], $normalizedKeys)],
+                'provider_order_id' => (string) $payload['order_id'],
                 'provider_product' => $payload['product'] ?? null,
-                'charge' => $payload['charge'] ?? null,
+                'charge' => isset($payload['charge']) && is_numeric($payload['charge']) ? (float) $payload['charge'] : null,
             ];
         } catch (ConnectionException $e) {
             Log::error('Rakib Socials buy connection error; provider outcome unconfirmed: ' . $e->getMessage());
