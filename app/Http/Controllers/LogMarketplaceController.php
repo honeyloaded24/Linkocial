@@ -362,10 +362,23 @@ class LogMarketplaceController extends Controller
             }
 
             if (isset($response['success']) && $response['success']) {
-                $order->update([
+                $successUpdate = [
                     'status' => 'completed',
-                    'delivered_items' => json_encode($response['data']['items'] ?? []),
-                ]);
+                    'delivered_items' => json_encode($response['data']['items'] ?? [], JSON_UNESCAPED_SLASHES),
+                ];
+
+                // Persist Rakib's provider reference and wholesale charge for support
+                // and future reconciliation. Other providers keep their existing flow.
+                if (str_starts_with((string) $product->api_product_key, 'rakibsocials:')) {
+                    if (Schema::hasColumn('log_orders', 'provider_order_id')) {
+                        $successUpdate['provider_order_id'] = $response['provider_order_id'] ?? null;
+                    }
+                    if (Schema::hasColumn('log_orders', 'provider_charge')) {
+                        $successUpdate['provider_charge'] = $response['charge'] ?? null;
+                    }
+                }
+
+                $order->update($successUpdate);
 
                 // Deduct local stock
                 $product->decrement('in_stock', (int) $request->quantity);
