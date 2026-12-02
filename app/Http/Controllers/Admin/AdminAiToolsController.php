@@ -7,8 +7,8 @@ use App\Models\AiToolCategory;
 use App\Models\AiToolOrder;
 use App\Models\AiToolProduct;
 use App\Models\Setting;
-use App\Services\PixelSubApiService;
 use App\Services\AlaricApiService;
+use App\Services\PixelSubApiService;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Artisan;
@@ -248,26 +248,36 @@ class AdminAiToolsController extends Controller
     {
         $this->ensureTablesExist();
 
+        $apiKey        = (string) Setting::get('alaric_api_key', '');
+        $maskedKey     = $apiKey
+            ? substr($apiKey, 0, 6) . str_repeat('*', max(0, strlen($apiKey) - 10)) . substr($apiKey, -4)
+            : '';
         $exchangeRate  = Setting::get('usdt_to_ngn_rate', Setting::get('usd_to_ngn_rate', 1500));
         $markupPercent = Setting::get('markup_ai_tools', 20);
         $lastSync      = Schema::hasTable('ai_tool_products') ? AiToolProduct::max('last_synced_at') : null;
         $pixelSubKey = (string) Setting::get('pixelsub_api_key', '');
         $maskedPixelSubKey = $pixelSubKey ? substr($pixelSubKey, 0, 4) . str_repeat('*', max(0, strlen($pixelSubKey) - 8)) . substr($pixelSubKey, -4) : '';
         $pixelSubConfigured = !empty($pixelSubKey);
-        $apiConfigured = $pixelSubConfigured;
+        $apiConfigured = !empty($apiKey) || $pixelSubConfigured;
 
         return view('hq.ai-tools.settings', compact(
-            'maskedPixelSubKey', 'pixelSubConfigured', 'exchangeRate', 'markupPercent', 'lastSync', 'apiConfigured'
+            'maskedKey', 'maskedPixelSubKey', 'pixelSubConfigured', 'exchangeRate', 'markupPercent', 'lastSync', 'apiConfigured'
         ));
     }
 
     public function updateSettings(Request $request)
     {
         $request->validate([
+            'alaric_api_key'   => 'sometimes|nullable|string|max:255',
             'pixelsub_api_key'  => 'sometimes|nullable|string|max:255',
             'usdt_to_ngn_rate' => 'required|numeric|min:1|max:9999999',
             'markup_ai_tools'  => 'required|numeric|min:0|max:9999',
         ]);
+
+        // Only update API key if explicitly provided (not masked)
+        if ($request->filled('alaric_api_key') && !str_contains($request->alaric_api_key, '***')) {
+            Setting::set('alaric_api_key', $request->alaric_api_key);
+        }
 
         if ($request->filled('pixelsub_api_key') && !str_contains($request->pixelsub_api_key, '***')) {
             Setting::set('pixelsub_api_key', $request->pixelsub_api_key);
@@ -283,20 +293,26 @@ class AdminAiToolsController extends Controller
 
     public function testConnection()
     {
+        /** @var AlaricApiService $service */
+        $service = app(AlaricApiService::class);
+        $ok      = $service->testConnection();
         $pixelSubOk = app(PixelSubApiService::class)->testConnection();
 
         return response()->json([
-            'success' => $pixelSubOk,
-            'message' => $pixelSubOk ? 'PixelSub connection is successful.' : 'PixelSub connection failed. Please check the configured API key.',
-            'connections' => ['pixelsub' => $pixelSubOk],
+            'success' => $ok || $pixelSubOk,
+            'message' => ($ok && $pixelSubOk) ? 'Both API connections are successful.' : (($ok || $pixelSubOk) ? 'At least one API connection is successful.' : 'Both API connections failed. Please check the configured keys.'),
+            'connections' => ['alaric' => $ok, 'pixelsub' => $pixelSubOk],
         ]);
     }
 
     public function checkBalance()
     {
+        /** @var AlaricApiService $service */
+        $service = app(AlaricApiService::class);
+        $result  = $service->checkBalance();
         $pixelSubResult = app(PixelSubApiService::class)->checkBalance();
 
-        return response()->json(['success' => (bool) ($pixelSubResult['success'] ?? false), 'data' => ['pixelsub' => $pixelSubResult['data'] ?? $pixelSubResult]]);
+        return response()->json(['success' => ($result['success'] ?? false) || ($pixelSubResult['success'] ?? false), 'data' => ['alaric' => $result['data'] ?? $result, 'pixelsub' => $pixelSubResult['data'] ?? $pixelSubResult]]);
     }
 
     public function syncProducts()
