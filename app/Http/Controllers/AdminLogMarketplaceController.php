@@ -175,7 +175,9 @@ class AdminLogMarketplaceController extends Controller
         $validated = $request->validate(['credentials' => 'required|string|max:50000']);
 
         try {
-            $credentials = preg_split('/\r\n|\r|\n/', trim($validated['credentials']));
+            // Keep multi-line username/password details together as one account.
+            // For multiple accounts, separate each account block with a blank line.
+            $credentials = preg_split('/\r?\n\s*\r?\n/', trim($validated['credentials']));
             $credentials = array_values(array_filter(array_map('trim', $credentials), fn ($value) => $value !== ''));
 
             DB::transaction(function () use ($id, $credentials) {
