@@ -54,6 +54,13 @@
                     <i class="fa-solid fa-rotate"></i> Sync API Products
                 </button>
             </form>
+            <form action="{{ route('hq.logs.rakib-settings') }}" method="POST" class="d-flex gap-1 align-items-center">
+                @csrf
+                <input type="password" name="rakibsocials_api_key" class="form-control form-control-sm" style="max-width:190px"
+                       placeholder="{{ \\App\\Models\\Setting::get('rakibsocials_api_key') ? 'Rakib API key saved' : 'Rakib Socials API key' }}"
+                       autocomplete="new-password" required>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Save Rakib Key</button>
+            </form>
         </div>
     </div>
 

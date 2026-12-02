@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Setting;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Http\Client\ConnectionException;
+
+class RakibSocialsApi
+{
+    public const DEFAULT_BASE_URL = 'https://rakibsocials.com/api/v1';
+
+    protected string $baseUrl;
+    protected ?string $apiKey;
+
+    public function __construct()
+    {
+        $this->baseUrl = rtrim((string) (Setting::get('rakibsocials_api_url') ?: config('services.rakibsocials.url', self::DEFAULT_BASE_URL)), '/');
+        $key = trim((string) (Setting::get('rakibsocials_api_key') ?: config('services.rakibsocials.key')));
+        $this->apiKey = $key === '' ? null : preg_replace('/^Bearer\\s+/i', '', $key);
+    }
+
+    public function isConfigured(): bool
+    {
+        return !empty($this->apiKey);
+    }
+
+    protected function request()
+    {
+        return Http::acceptJson()->withToken($this->apiKey)->timeout(35);
+    }
+
+    protected function failure(int $status, ?string $error, ?string $detail): array
+    {
+        $code = $error ?: ('HTTP_' . $status);
+        $adminMessage = 'Rakib Socials API returned HTTP ' . $status . ' (' . $code . '): ' . ($detail ?: 'No detail supplied.');
+        $customerMessage = match ($status) {
+            401 => 'The marketplace is temporarily unavailable. Your wallet balance has been refunded.',
+            402 => 'The provider is temporarily unable to process this purchase. Your wallet balance has been refunded.',
+            404 => 'This product is no longer available. Your wallet balance has been refunded.',
+            409 => 'This product is currently out of stock. Your wallet balance has been refunded.',
+            429 => 'The marketplace is busy. Your wallet balance has been refunded; please try again shortly.',
+            default => 'Unable to complete this purchase. Your wallet balance has been refunded. Please try again later.',
+        };
+
+        return [
+            'success' => false,
+            'ambiguous' => $status >= 500,
+            'status' => $status,
+            'code' => $code,
+            'admin_message' => $adminMessage,
+            'customer_message' => $status >= 500
+                ? 'Your purchase is being verified. Your wallet has not been refunded because the provider outcome is uncertain.'
+                : $customerMessage,
+            'message' => $adminMessage,
+        ];
+    }
+
+    public function getCategories(): array
+    {
+        return $this->getCollection('categories');
+    }
+
+    public function getProducts(int $page = 1, ?int $categoryId = null): array
+    {
+        if (!$this->isConfigured()) {
+            return ['success' => false, 'message' => 'Rakib Socials API key is not configured.'];
+        }
+
+        $query = ['page' => max(1, $page)];
+        if ($categoryId !== null) {
+            $query['category'] = $categoryId;
+        }
+
+        try {
+            $response = $this->request()->get($this->baseUrl . '/products', $query);
+            if (!$response->successful()) {
+                return $this->failure($response->status(), $response->json('error'), $response->json('detail'));
+            }
+            $payload = $response->json();
+            return [
+                'success' => true,
+                'count' => (int) ($payload['count'] ?? 0),
+                'results' => is_array($payload['results'] ?? null) ? $payload['results'] : [],
+            ];
+        } catch (ConnectionException $e) {
+            Log::warning('Rakib Socials products connection failed: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'Unable to connect to Rakib Socials.'];
+        } catch (\Throwable $e) {
+            Log::error('Rakib Socials products error: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'Rakib Socials products request failed.'];
+        }
+    }
+
+    protected function getCollection(string $endpoint): array
+    {
+        if (!$this->isConfigured()) {
+            return ['success' => false, 'message' => 'Rakib Socials API key is not configured.'];
+        }
+
+        try {
+            $response = $this->request()->get($this->baseUrl . '/' . ltrim($endpoint, '/'));
+            if (!$response->successful()) {
+                return $this->failure($response->status(), $response->json('error'), $response->json('detail'));
+            }
+            $payload = $response->json();
+            return [
+                'success' => true,
+                'count' => (int) ($payload['count'] ?? 0),
+                'results' => is_array($payload['results'] ?? null) ? $payload['results'] : [],
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Rakib Socials ' . $endpoint . ' error: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'Rakib Socials ' . $endpoint . ' request failed.'];
+        }
+    }
+
+    public function buy(int $productId, int $quantity = 1): array
+    {
+        if (!$this->isConfigured()) {
+            return [
+                'success' => false,
+                'code' => 'API_KEY_REQUIRED',
+                'admin_message' => 'Rakib Socials API key is not configured.',
+                'customer_message' => 'The marketplace is temporarily unavailable. Your wallet balance has been refunded.',
+            ];
+        }
+
+        try {
+            $response = $this->request()->post($this->baseUrl . '/buy', [
+                'product' => $productId,
+                'quantity' => max(1, $quantity),
+            ]);
+
+            if (!$response->successful()) {
+                return $this->failure($response->status(), $response->json('error'), $response->json('detail'));
+            }
+
+            $payload = $response->json();
+            $keys = $payload['keys'] ?? [];
+            if (!is_array($keys) || count($keys) !== $quantity || count(array_filter($keys, fn ($key) => is_string($key) && trim($key) !== '')) !== $quantity) {
+                return [
+                    'success' => false,
+                    'ambiguous' => true,
+                    'code' => 'INCOMPLETE_DELIVERY',
+                    'admin_message' => 'Rakib Socials accepted the purchase but returned an incomplete keys payload.',
+                    'customer_message' => 'Your purchase is being verified. Your wallet has not been refunded because delivery is unconfirmed.',
+                    'message' => 'Provider accepted the order but key delivery is incomplete.',
+                ];
+            }
+
+            return [
+                'success' => true,
+                'data' => ['items' => array_map(fn ($key) => ['content' => $key, 'details' => $key], $keys)],
+                'provider_order_id' => $payload['order_id'] ?? null,
+                'provider_product' => $payload['product'] ?? null,
+                'charge' => $payload['charge'] ?? null,
+            ];
+        } catch (ConnectionException $e) {
+            Log::error('Rakib Socials buy connection error; provider outcome unconfirmed: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'ambiguous' => true,
+                'code' => 'CONNECTION_ERROR',
+                'admin_message' => 'Rakib Socials purchase connection failed; provider outcome is unconfirmed: ' . $e->getMessage(),
+                'customer_message' => 'Your purchase is being verified. Your wallet has not been refunded because the provider outcome is uncertain.',
+                'message' => 'Provider outcome is uncertain.',
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Rakib Socials buy error; provider outcome unconfirmed: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'ambiguous' => true,
+                'code' => 'CONNECTION_ERROR',
+                'admin_message' => 'Rakib Socials purchase failed with an unconfirmed provider outcome: ' . $e->getMessage(),
+                'customer_message' => 'Your purchase is being verified. Your wallet has not been refunded because the provider outcome is uncertain.',
+                'message' => 'Provider outcome is uncertain.',
+            ];
+        }
+    }
+}

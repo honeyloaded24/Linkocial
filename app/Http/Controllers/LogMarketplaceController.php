@@ -9,6 +9,7 @@ use App\Models\LogOrder;
 use App\Models\Transaction;
 use App\Models\Setting;
 use App\Services\FaddedApi;
+use App\Services\RakibSocialsApi;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -34,6 +35,15 @@ class LogMarketplaceController extends Controller
                 Artisan::call('fadded:sync');
             } catch (\Throwable $syncErr) {
                 Log::warning('Auto-sync fadded:sync warning: ' . $syncErr->getMessage());
+            }
+        }
+
+        if (!Cache::has('rakibsocials_auto_sync_cooldown') && app(RakibSocialsApi::class)->isConfigured()) {
+            Cache::put('rakibsocials_auto_sync_cooldown', true, 1800);
+            try {
+                Artisan::call('rakibsocials:sync');
+            } catch (\Throwable $syncErr) {
+                Log::warning('Auto-sync rakibsocials:sync warning: ' . $syncErr->getMessage());
             }
         }
 
@@ -353,7 +363,11 @@ class LogMarketplaceController extends Controller
 
             // Call the provider API with robust exception handling
             try {
-                $response = $api->order($product->api_product_key, $request->quantity, $externalOrderId);
+                if (str_starts_with((string) $product->api_product_key, 'rakibsocials:')) {
+                    $response = app(RakibSocialsApi::class)->buy((int) $product->api_product_id, (int) $request->quantity);
+                } else {
+                    $response = $api->order($product->api_product_key, $request->quantity, $externalOrderId);
+                }
             } catch (\Throwable $apiEx) {
                 Log::error("Logs Marketplace Provider API Exception: " . $apiEx->getMessage());
                 // A transport exception may occur after the provider accepted the order.

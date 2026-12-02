@@ -64,27 +64,44 @@ class AdminLogMarketplaceController extends Controller
 
     public function sync(Request $request)
     {
-        $rawKey = \App\Models\Setting::get('fadded_api_key') ?: config('services.fadded.key');
-        $apiKey = $rawKey !== null ? trim((string)$rawKey) : '';
-        $api = app(\App\Services\FaddedApi::class);
+        $results = [];
+        $fadded = app(\App\Services\FaddedApi::class);
+        $rakib = app(\App\Services\RakibSocialsApi::class);
 
-        if (empty($apiKey) && !$api->isConfigured()) {
-            return redirect()->route('hq.logs.index')->with('error', 'Fadded API key is not configured. Please set your API key in Settings or .env first.');
-        }
-
-        try {
-            $exitCode = Artisan::call('fadded:sync');
-            $output = trim(Artisan::output());
-
-            if ($exitCode !== 0) {
-                return redirect()->route('hq.logs.index')->with('error', $output ?: 'Failed to sync products from Fadded provider.');
+        if ($fadded->isConfigured()) {
+            try {
+                $exitCode = Artisan::call('fadded:sync');
+                $results[] = trim(Artisan::output()) ?: ($exitCode === 0 ? 'Fadded sync completed.' : 'Fadded sync failed.');
+            } catch (\Throwable $e) {
+                Log::error('Fadded sync error: ' . $e->getMessage());
+                $results[] = 'Fadded sync failed. Check application logs.';
             }
-
-            return redirect()->route('hq.logs.index')->with('success', $output ?: 'API Products synchronized successfully.');
-        } catch (\Exception $e) {
-            Log::error('Fadded sync error: ' . $e->getMessage());
-            return redirect()->route('hq.logs.index')->with('error', 'Sync encountered an error: ' . $e->getMessage());
         }
+
+        if ($rakib->isConfigured()) {
+            try {
+                $exitCode = Artisan::call('rakibsocials:sync');
+                $results[] = trim(Artisan::output()) ?: ($exitCode === 0 ? 'Rakib Socials sync completed.' : 'Rakib Socials sync failed.');
+            } catch (\Throwable $e) {
+                Log::error('Rakib Socials sync error: ' . $e->getMessage());
+                $results[] = 'Rakib Socials sync failed. Check application logs.';
+            }
+        }
+
+        if (empty($results)) {
+            return redirect()->route('hq.logs.index')->with('error', 'No Logs Marketplace API is configured. Add your Fadded or Rakib Socials API key first.');
+        }
+
+        return redirect()->route('hq.logs.index')->with('success', implode(' | ', $results));
+    }
+
+    public function saveRakibSettings(Request $request)
+    {
+        $request->validate(['rakibsocials_api_key' => 'required|string|max:500']);
+        $key = preg_replace('/^Bearer\\s+/i', '', trim($request->input('rakibsocials_api_key')));
+        Setting::set('rakibsocials_api_key', $key);
+
+        return redirect()->route('hq.logs.index')->with('success', 'Rakib Socials API key saved successfully.');
     }
 
     public function updatePrice(Request $request, $id)

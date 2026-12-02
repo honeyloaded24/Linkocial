@@ -58,6 +58,11 @@ return [
         'url' => env('FADDED_API_URL', env('FADDED_URL', env('LOGS_API_URL', 'https://api.fadded.net/api/v1/reseller'))),
     ],
 
+    'rakibsocials' => [
+        'key' => env('RAKIBSOCIALS_API_KEY'),
+        'url' => env('RAKIBSOCIALS_API_URL', 'https://rakibsocials.com/api/v1'),
+    ],
+
     'prestmit' => [
         'mode' => env('PRESTMIT_MODE', 'sandbox'),
         'api_key' => env('PRESTMIT_API_KEY'),

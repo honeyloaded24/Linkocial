@@ -289,6 +289,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/logs/pricing', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'pricing'])->name('hq.logs.pricing');
         Route::post('/logs/pricing', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'updatePricing'])->name('hq.logs.pricing.update');
         Route::match(['get', 'post'], '/logs/sync', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'sync'])->name('hq.logs.sync');
+        Route::post('/logs/rakib-settings', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'saveRakibSettings'])->name('hq.logs.rakib-settings');
         Route::post('/logs/{id}/price', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'updatePrice'])->name('hq.logs.price');
         Route::post('/logs/{id}/toggle', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'toggleStatus'])->name('hq.logs.toggle');
         Route::post('/logs/hot-picks', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'updateHotPicks'])->name('hq.logs.hot-picks.update');
