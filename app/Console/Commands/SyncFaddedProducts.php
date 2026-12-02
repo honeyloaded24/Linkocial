@@ -8,6 +8,7 @@ use App\Models\LogProduct;
 use App\Models\LogCategory;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 
 class SyncFaddedProducts extends Command
 {
@@ -49,7 +50,52 @@ class SyncFaddedProducts extends Command
             return 0;
         }
 
-        $pricingService = app(\App\Services\ProductPricingService::class);
+        // Fadded is the only un-namespaced API source in log_products.
+        // Rakib products are namespaced with "rakibsocials:" and are never touched here.
+        $allowedCategories = ['vpn', 'streaming site', 'streaming sites', 'tools', 'tool'];
+        $normalizeCategory = static function ($value): string {
+            if (is_array($value)) {
+                $value = $value['name'] ?? '';
+            }
+            return mb_strtolower(trim(preg_replace('/\\s+/', ' ', (string) $value)));
+        };
+        $isAllowedCategory = static fn (string $category): bool => in_array($category, $allowedCategories, true);
+
+        // Permanently remove existing Fadded catalogue entries outside the retained categories.
+        // Keep order history intact; log_orders.log_product_id is nullableOnDelete.
+        DB::transaction(function () use ($allowedCategories, $normalizeCategory, $isAllowedCategory) {
+            LogProduct::query()
+                ->where('type', 'api')
+                ->where(function ($query) {
+                    $query->whereNull('api_product_key')
+                        ->orWhere('api_product_key', 'not like', 'rakibsocials:%');
+                })
+                ->with('category')
+                ->orderBy('id')
+                ->chunkById(200, function ($products) use ($normalizeCategory, $isAllowedCategory) {
+                    foreach ($products as $product) {
+                        $categoryName = $normalizeCategory($product->category?->name ?? '');
+                        if ($isAllowedCategory($categoryName)) {
+                            continue;
+                        }
+
+                        DB::table('fadded_excluded_products')->updateOrInsert(
+                            ['product_key' => (string) $product->api_product_key],
+                            [
+                                'product_name' => (string) $product->name,
+                                'category_name' => $categoryName ?: null,
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ]
+                        );
+                        $product->delete();
+                    }
+                });
+        });
+
+        $excludedKeys = DB::table('fadded_excluded_products')->pluck('product_key')->map(fn ($key) => (string) $key)->flip();
+
+        $pricingService = app(\\App\\Services\\ProductPricingService::class);
         $markupRate = (float) Setting::get('markup_logs_market', 20.0);
         $markupMultiplier = 1 + ($markupRate / 100);
 
@@ -65,6 +111,24 @@ class SyncFaddedProducts extends Command
             }
 
             $name = $item['name'] ?? $item['title'] ?? ('Product #' . $key);
+
+            $providerCategory = $item['category'] ?? '';
+            $providerCategoryName = $normalizeCategory($providerCategory);
+            if ($excludedKeys->has($key) || !$isAllowedCategory($providerCategoryName)) {
+                DB::table('fadded_excluded_products')->updateOrInsert(
+                    ['product_key' => $key],
+                    [
+                        'product_name' => (string) $name,
+                        'category_name' => $providerCategoryName ?: null,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]
+                );
+                if ($existing = LogProduct::where('type', 'api')->where('api_product_key', $key)->first()) {
+                    $existing->delete();
+                }
+                continue;
+            }
             
             // Extract raw price from any common field name in provider payload
             $rawPrice = $item['price'] 
@@ -96,7 +160,7 @@ class SyncFaddedProducts extends Command
                 }
             }
 
-            $existing = LogProduct::where('api_product_key', $key)->first();
+            $existing = LogProduct::where('type', 'api')->where('api_product_key', $key)->first();
             // If current sync returned 0 but we already have a recorded positive price, preserve it
             if ($price <= 0 && $existing && (float)$existing->unit_price > 0) {
                 $price = (float)$existing->unit_price;
