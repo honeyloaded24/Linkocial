@@ -385,11 +385,9 @@ class VirtualNumberController extends Controller
         try {
             $pricesData = $this->getCachedPricesForCountry($country, $server);
 
-            // Server 3 catalogue prices must use the same live Gold supplier
-            // selection and middle-price-band rules as its selected-service quote.
-            if ($server === 'server3') {
-                $pricesData = $this->smsbower->getLiveGoldCatalogueForCountry($country, $pricesData);
-            }
+            // Keep the Server 3 service list sourced from the provider's country catalogue.
+            // Gold supplier eligibility, live price-band checks, and stock validation
+            // remain enforced by getLiveQuote() and purchase() before any debit.
 
             // Group by service ID/name and choose a realistic active pool price
             $grouped = [];
