@@ -383,7 +383,7 @@ class LogMarketplaceController extends Controller
                 DB::transaction(function () use ($order, $product, $successUpdate, $request) {
                     $lockedOrder = LogOrder::lockForUpdate()->findOrFail($order->id);
                     if ($lockedOrder->status !== 'pending') {
-                        throw new \\RuntimeException('Marketplace order is no longer pending; refusing a second completion.');
+                        throw new \RuntimeException('Marketplace order is no longer pending; refusing a second completion.');
                     }
 
                     $lockedProduct = LogProduct::lockForUpdate()->findOrFail($product->id);
