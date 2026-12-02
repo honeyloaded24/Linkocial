@@ -89,7 +89,7 @@ class AdminLogMarketplaceController extends Controller
         }
 
         if (empty($results)) {
-            return redirect()->route('hq.logs.index')->with('error', 'No Logs Marketplace API is configured. Add your Fadded or Rakib Socials API key first.');
+            return redirect()->route('hq.logs.index')->with('error', 'No Logs Marketplace API is configured. Add your Rakib Socials API key first.');
         }
 
         return redirect()->route('hq.logs.index')->with('success', implode(' | ', $results));
