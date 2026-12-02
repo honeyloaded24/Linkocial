@@ -299,7 +299,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         
         // Local Logs Routes
         Route::post('/logs/categories', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'storeCategory'])->name('hq.logs.category.store');
-        Route::post('/logs/categories/bulk-delete', [\\App\\Http\\Controllers\\AdminLogMarketplaceController::class, 'bulkDeleteCategories'])->name('hq.logs.category.bulk-delete');
+        Route::post('/logs/categories/bulk-delete', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'bulkDeleteCategories'])->name('hq.logs.category.bulk-delete');
         Route::delete('/logs/categories/{id}', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'deleteCategory'])->name('hq.logs.category.delete');
         Route::post('/logs/products', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'storeProduct'])->name('hq.logs.product.store');
         Route::match(['post', 'put'], '/logs/products/{id}', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'updateProduct'])->name('hq.logs.product.update');
