@@ -290,7 +290,7 @@ class SmsBowerService
                         'price' => (float) $offer['price'],
                         'count' => (int) $offer['stock'],
                     ];
-                } catch (\\Throwable $e) {
+                } catch (\Throwable $e) {
                     Log::warning('SMSBower live catalogue quote failed for a service; hiding unverified price.', [
                         'country' => (string) $country,
                         'service' => $serviceCode,
