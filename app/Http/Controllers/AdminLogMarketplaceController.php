@@ -73,12 +73,14 @@ class AdminLogMarketplaceController extends Controller
         try {
             $exitCode = Artisan::call('rakibsocials:sync');
             $message = trim(Artisan::output()) ?: ($exitCode === 0 ? 'Rakib Socials sync completed.' : 'Rakib Socials sync failed.');
+            $status = $exitCode === 0 ? 'success' : 'error';
         } catch (\\Throwable $e) {
             Log::error('Rakib Socials sync error: ' . $e->getMessage());
             $message = 'Rakib Socials sync failed. Check application logs.';
+            $status = 'error';
         }
 
-        return redirect()->route('hq.logs.index')->with($exitCode ?? 1 ? 'success' : 'error', $message);
+        return redirect()->route('hq.logs.index')->with($status, $message);
     }
 
     public function saveRakibSettings(Request $request)
