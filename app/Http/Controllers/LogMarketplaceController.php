@@ -28,16 +28,6 @@ class LogMarketplaceController extends Controller
             } catch (\Throwable $ignored) {}
         }
 
-        // Auto-sync log products in background if last sync is older than 30 minutes
-        if (!Cache::has('fadded_auto_sync_cooldown') && app(FaddedApi::class)->isConfigured()) {
-            Cache::put('fadded_auto_sync_cooldown', true, 1800); // 30 mins
-            try {
-                Artisan::call('fadded:sync');
-            } catch (\Throwable $syncErr) {
-                Log::warning('Auto-sync fadded:sync warning: ' . $syncErr->getMessage());
-            }
-        }
-
         $categoryQuery = LogCategory::query();
         if (Schema::hasColumn('log_categories', 'is_active')) {
             $categoryQuery->where(function($q) {
