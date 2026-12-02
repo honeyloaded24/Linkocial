@@ -156,7 +156,7 @@ class LogMarketplaceController extends Controller
         return view('logs.show', compact('product'));
     }
 
-    public function purchase(Request $request, FaddedApi $api)
+    public function purchase(Request $request)
     {
         $request->validate([
             'product_id' => 'required|exists:log_products,id',
@@ -172,6 +172,11 @@ class LogMarketplaceController extends Controller
 
         if ($request->quantity > $product->in_stock) {
             return back()->with('error', 'Requested quantity exceeds available stock.');
+        }
+
+        // API catalogue purchases are fulfilled by Rakib Socials only.
+        if ($product->type === 'api' && !str_starts_with((string) $product->api_product_key, 'rakibsocials:')) {
+            return back()->with('error', 'This product is no longer available for purchase.');
         }
 
         // Retail price is dynamically computed with the admin global profit margin
@@ -342,11 +347,7 @@ class LogMarketplaceController extends Controller
 
             // Call the provider API with robust exception handling
             try {
-                if (str_starts_with((string) $product->api_product_key, 'rakibsocials:')) {
-                    $response = app(RakibSocialsApi::class)->buy((int) $product->api_product_id, (int) $request->quantity);
-                } else {
-                    $response = $api->order($product->api_product_key, $request->quantity, $externalOrderId);
-                }
+                $response = app(RakibSocialsApi::class)->buy((int) $product->api_product_id, (int) $request->quantity);
             } catch (\Throwable $apiEx) {
                 Log::error("Logs Marketplace Provider API Exception: " . $apiEx->getMessage());
                 // A transport exception may occur after the provider accepted the order.
