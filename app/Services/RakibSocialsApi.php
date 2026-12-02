@@ -26,9 +26,9 @@ class RakibSocialsApi
         return !empty($this->apiKey);
     }
 
-    protected function request()
+    protected function request(int $timeout = 35)
     {
-        return Http::acceptJson()->withToken($this->apiKey)->connectTimeout(10)->timeout(90);
+        return Http::acceptJson()->withToken($this->apiKey)->connectTimeout(10)->timeout($timeout);
     }
 
     protected function failure(int $status, ?string $error, ?string $detail): array
@@ -46,7 +46,7 @@ class RakibSocialsApi
 
         return [
             'success' => false,
-            'ambiguous' => $status >= 500,
+            'ambiguous' => $status === 408 || $status >= 500,
             'status' => $status,
             'code' => $code,
             'admin_message' => $adminMessage,
@@ -128,7 +128,7 @@ class RakibSocialsApi
         }
 
         try {
-            $response = $this->request()->post($this->baseUrl . '/buy', [
+            $response = $this->request(90)->post($this->baseUrl . '/buy', [
                 'product' => $productId,
                 'quantity' => max(1, $quantity),
             ]);
