@@ -1604,12 +1604,6 @@ class AdminController extends Controller
             if (is_string($value)) {
                 $value = trim($value);
             }
-            if ($key === 'fadded_api_url' && !empty($value)) {
-                $value = \App\Services\FaddedApi::normalizeApiUrl($value);
-            }
-            if ($key === 'fadded_api_key' && !empty($value)) {
-                $value = \App\Services\FaddedApi::normalizeApiKey($value);
-            }
             \App\Models\Setting::set($key, $value);
         }
 
@@ -1629,7 +1623,6 @@ class AdminController extends Controller
             '_token', 'password', 'mail_password',
             'korapay_live_secret_key', 'korapay_test_secret_key',
             'billstack_secret_key', 'smspool_api_key', 'grizzly_api_key', 'smsbower_api_key', 'gongozconcept_api_key',
-            'fadded_api_key'
         ]);
 
         \App\Models\ActivityLog::log("Updated global site settings", auth()->user(), $sanitizedLog);
