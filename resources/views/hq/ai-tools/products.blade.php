@@ -98,6 +98,7 @@
                                 <button class="btn btn-xs btn-outline-secondary btn-edit-product" style="font-size:0.72rem;padding:2px 8px;"
                                     data-id="{{ $product->id }}"
                                     data-name="{{ $product->name }}"
+                                    data-description="{{ $product->description }}"
                                     data-category-id="{{ $product->category_id ?? '' }}"
                                     data-markup-pct="{{ $product->custom_markup_percentage ?? 0 }}"
                                     data-markup-fixed="{{ $product->custom_markup_fixed ?? 0 }}"
@@ -130,6 +131,11 @@
             </div>
             <div class="modal-body">
                 <p class="text-muted small" id="editProductName"></p>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Product Description</label>
+                    <textarea class="form-control form-control-sm" id="editDescription" rows="4" maxlength="5000" placeholder="Add customer-facing product details..."></textarea>
+                    <div class="form-text">This description is managed by you and will be retained during Alaric catalogue syncs.</div>
+                </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Category</label>
                     <select class="form-select form-select-sm" id="editCategory">
@@ -173,9 +179,10 @@
 <script>
 var editingId = null;
 
-function openEdit(id, name, catId, markupPct, markupFixed, sortOrder) {
+function openEdit(id, name, description, catId, markupPct, markupFixed, sortOrder) {
     editingId = id;
     document.getElementById('editProductName').textContent = name;
+    document.getElementById('editDescription').value = description || '';
     document.getElementById('editCategory').value    = catId || '';
     document.getElementById('editMarkupPct').value   = markupPct || 0;
     document.getElementById('editMarkupFixed').value = markupFixed || 0;
@@ -186,6 +193,7 @@ function openEdit(id, name, catId, markupPct, markupFixed, sortOrder) {
 function saveEdit() {
     if (!editingId) return;
     var data = {
+        description:              document.getElementById('editDescription').value,
         category_id:              document.getElementById('editCategory').value || null,
         custom_markup_percentage: document.getElementById('editMarkupPct').value,
         custom_markup_fixed:      document.getElementById('editMarkupFixed').value,
@@ -290,6 +298,7 @@ document.addEventListener('DOMContentLoaded', function() {
             openEdit(
                 this.dataset.id,
                 this.dataset.name,
+                this.dataset.description,
                 this.dataset.categoryId,
                 parseFloat(this.dataset.markupPct) || 0,
                 parseFloat(this.dataset.markupFixed) || 0,
