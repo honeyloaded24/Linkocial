@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 class SyncRakibSocialsProducts extends Command
 {
     protected $signature = 'rakibsocials:sync';
-    protected $description = 'Synchronize categories and products from Rakib Socials Logs Marketplace';
+    protected $description = 'Synchronize products from Rakib Socials Logs Marketplace';
 
     public function handle(RakibSocialsApi $api, ProductPricingService $pricing): int
     {
@@ -34,11 +34,14 @@ class SyncRakibSocialsProducts extends Command
                 continue;
             }
             $name = trim((string) $remoteCategory['name']);
-            $category = LogCategory::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first();
-            if (!$category) {
-                $category = LogCategory::create(['name' => $name, 'is_active' => true]);
+            // Only map to an existing admin-managed category. Do not recreate a
+            // category that an administrator has intentionally deleted.
+            $category = LogCategory::query()
+                ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name)])
+                ->first();
+            if ($category) {
+                $categoryMap[(string) $remoteCategory['id']] = $category->id;
             }
-            $categoryMap[(string) $remoteCategory['id']] = $category->id;
         }
 
         $page = 1;
