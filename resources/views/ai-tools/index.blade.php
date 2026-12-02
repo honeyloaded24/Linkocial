@@ -25,6 +25,10 @@
         box-shadow: 0 8px 25px rgba(99,102,241,0.15);
     }
     .product-card-body { flex: 1; padding: 1.25rem; }
+    .ai-product-title { transition: color 0.15s ease; }
+    .ai-product-title:hover,
+    .ai-product-title:focus-visible { color: #6366f1 !important; text-decoration: underline !important; }
+    .ai-product-title:focus-visible { outline: 2px solid #6366f1; outline-offset: 3px; border-radius: 2px; }
     .product-price {
         font-size: 1.4rem;
         font-weight: 800;
@@ -165,7 +169,7 @@
                                 <span class="badge bg-warning text-dark rounded-pill" style="font-size:0.65rem;">★ Featured</span>
                             @endif
                         </div>
-                        <h6 class="fw-bold mb-1" style="font-size:0.9rem;line-height:1.3;">{{ $product->name }}</h6>
+                        <h6 class="fw-bold mb-1" style="font-size:0.9rem;line-height:1.3;"><a href="{{ route('ai-tools.show', $product->id) }}" class="ai-product-title text-reset text-decoration-none" aria-label="View details for {{ $product->name }}">{{ $product->name }}</a></h6>
                         @if($product->description)
                             <p class="text-muted small mb-2" style="font-size:0.78rem;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">{{ $product->description }}</p>
                         @endif
