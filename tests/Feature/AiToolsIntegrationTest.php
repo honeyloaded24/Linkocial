@@ -67,6 +67,80 @@ class AiToolsIntegrationTest extends TestCase
         $details->assertSee('Confirm Purchase');
     }
 
+    public function test_admin_can_manage_alaric_product_description_and_customer_can_see_it()
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_admin' => true]);
+        $customer = User::factory()->create(['status' => 'active']);
+        $product = AiToolProduct::create([
+            'provider_product_id' => 'alaric-description-admin-test',
+            'provider' => 'alaric',
+            'name' => 'Alaric Product Without Provider Description',
+            'slug' => 'alaric-product-description-admin-test',
+            'price_usdt' => 3.00,
+            'currency' => 'USDT',
+            'in_stock' => true,
+            'is_active' => true,
+            'fulfillment' => 'on_demand',
+        ]);
+
+        $description = 'A clear customer-facing explanation managed by the Linkocial admin.';
+        $response = $this->actingAs($admin)->patch(route('hq.ai-tools.products.update', $product->id), [
+            'description' => $description,
+        ]);
+
+        $response->assertJson(['success' => true]);
+        $this->assertSame($description, $product->fresh()->description);
+
+        $details = $this->actingAs($customer)->get(route('ai-tools.show', $product->id));
+        $details->assertOk();
+        $details->assertSee($description);
+    }
+
+    public function test_alaric_catalogue_sync_preserves_admin_managed_product_description()
+    {
+        $description = 'Admin-authored Alaric product details that must survive sync.';
+        AiToolProduct::create([
+            'provider_product_id' => 'alaric-preserve-description',
+            'provider' => 'alaric',
+            'name' => 'Alaric Description Preservation',
+            'slug' => 'alaric-description-preservation',
+            'description' => $description,
+            'price_usdt' => 3.00,
+            'currency' => 'USDT',
+            'in_stock' => true,
+            'is_active' => true,
+            'fulfillment' => 'on_demand',
+        ]);
+
+        Setting::set('alaric_api_key', 'alaric-description-sync-key');
+        Setting::set('pixelsub_api_key', 'pixelsub-description-sync-key');
+        Http::fake([
+            'https://api.alaricstore.com/api/v1/products*' => Http::response([
+                'success' => true,
+                'data' => [[
+                    'id' => 'alaric-preserve-description',
+                    'name' => 'Alaric Description Preservation',
+                    'price' => 3.25,
+                    'currency' => 'USDT',
+                    'in_stock' => true,
+                    'stock' => 10,
+                    'max_quantity' => 5,
+                    // Even if an undocumented field appears, admin content remains authoritative.
+                    'description' => 'Provider text must not replace admin text.',
+                ]],
+            ], 200),
+            'https://pixelsub-production-f248.up.railway.app/api/v1/products' => Http::response([
+                'success' => true,
+                'data' => [],
+            ], 200),
+            'https://pixelsub-production-f248.up.railway.app/api/v1/stock' => Http::response([], 200),
+        ]);
+
+        $exitCode = Artisan::call('ai-tools:sync-products', ['--force' => true]);
+        $this->assertSame(0, $exitCode);
+        $this->assertSame($description, AiToolProduct::where('provider_product_id', 'alaric-preserve-description')->value('description'));
+    }
+
     public function test_product_sync_command_imports_products_from_both_alaric_and_pixelsub()
     {
         AiToolProduct::create([
