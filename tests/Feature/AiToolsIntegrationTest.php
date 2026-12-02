@@ -296,7 +296,7 @@ class AiToolsIntegrationTest extends TestCase
         ]);
 
         $response->assertRedirect();
-        $this->assertNotEquals('new_secret_key_999', Setting::get('alaric_api_key'));
+        $this->assertEquals('new_secret_key_999', Setting::get('alaric_api_key'));
         $this->assertEquals('pixelsub_secret_key_123', Setting::get('pixelsub_api_key'));
         $this->assertEquals(1550.00, (float) Setting::get('usdt_to_ngn_rate'));
         $this->assertEquals(25.00, (float) Setting::get('markup_ai_tools'));
