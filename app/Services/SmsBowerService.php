@@ -239,6 +239,71 @@ class SmsBowerService
     }
 
     /**
+     * Build the customer catalogue using the same live Gold supplier selection
+     * and middle-price-band rules as the selected-service quote.
+     *
+     * The country list is fetched once, while each service is verified against
+     * its own current Gold ranking and getPricesV3 response. Results are cached
+     * briefly to avoid repeating the provider calls on every catalogue refresh.
+     */
+    public function getLiveGoldCatalogueForCountry(string|int $country, array $catalogue): array
+    {
+        $cacheKey = 'smsbower_live_gold_catalogue_v1_' . $country;
+
+        return Cache::remember($cacheKey, now()->addMinutes(2), function () use ($country, $catalogue) {
+            $countries = $this->getCountries();
+            $countryRow = collect($countries)->first(
+                fn ($row) => (string) ($row['ID'] ?? '') === (string) $country
+            );
+
+            if (!$countryRow) {
+                return [];
+            }
+
+            $liveCatalogue = [];
+            $seenServices = [];
+
+            foreach ($catalogue as $item) {
+                $serviceCode = (string) ($item['service'] ?? '');
+                $serviceName = trim((string) ($item['service_name'] ?? ''));
+
+                if ($serviceCode === '' || $serviceName === '' || isset($seenServices[$serviceCode])) {
+                    continue;
+                }
+
+                $seenServices[$serviceCode] = true;
+
+                try {
+                    // Match getLiveQuote(): refresh the Gold ranking before
+                    // applying the existing Gold eligibility and price-band rules.
+                    Cache::forget('smsbower_gold_top_' . md5($serviceCode));
+                    $offer = $this->resolveLiveGoldOffer($country, $serviceCode, $countryRow);
+
+                    if (empty($offer['provider_ids']) || (float) ($offer['price'] ?? 0) <= 0
+                        || (int) ($offer['stock'] ?? 0) <= 0) {
+                        continue;
+                    }
+
+                    $liveCatalogue[] = [
+                        'service' => $serviceCode,
+                        'service_name' => $serviceName,
+                        'price' => (float) $offer['price'],
+                        'count' => (int) $offer['stock'],
+                    ];
+                } catch (\\Throwable $e) {
+                    Log::warning('SMSBower live catalogue quote failed for a service; hiding unverified price.', [
+                        'country' => (string) $country,
+                        'service' => $serviceCode,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            return $liveCatalogue;
+        });
+    }
+
+    /**
      * Use one source of truth for both the customer catalogue and live quote:
      * Gold membership from getTopCountriesByService, intersected with live
      * getPricesV3 stock/prices, then filtered to the middle Gold price bands.
