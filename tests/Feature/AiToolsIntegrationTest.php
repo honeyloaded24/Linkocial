@@ -67,21 +67,23 @@ class AiToolsIntegrationTest extends TestCase
         $details->assertSee('Confirm Purchase');
     }
 
-    public function test_product_sync_command_imports_only_pixelsub_and_disables_legacy_alaric_products()
+    public function test_product_sync_command_imports_products_from_both_alaric_and_pixelsub()
     {
-        AiToolProduct::create([
-            'provider_product_id' => 'legacy-alaric-product',
-            'provider' => 'alaric',
-            'name' => 'Legacy Alaric Product',
-            'slug' => 'legacy-alaric-product',
-            'price_usdt' => 2.50,
-            'currency' => 'USD',
-            'in_stock' => true,
-            'is_active' => true,
-        ]);
-
+        Setting::set('alaric_api_key', 'alaric-sync-test-key');
         Setting::set('pixelsub_api_key', 'pixelsub-sync-key');
         Http::fake([
+            'https://api.alaricstore.com/api/v1/products*' => Http::response([
+                'success' => true,
+                'data' => [[
+                    'id' => 'alaric-101',
+                    'name' => 'Alaric AI Tool',
+                    'price' => 3.00,
+                    'currency' => 'USDT',
+                    'in_stock' => true,
+                    'stock' => 8,
+                    'max_quantity' => 5,
+                ]],
+            ], 200),
             'https://pixelsub-production-f248.up.railway.app/api/v1/products' => Http::response([
                 'success' => true,
                 'data' => [['id' => 101, 'name' => 'PixelSub AI Tool', 'price' => 2.50, 'stock' => 10, 'inStock' => true]],
@@ -90,20 +92,22 @@ class AiToolsIntegrationTest extends TestCase
         ]);
 
         $exitCode = Artisan::call('ai-tools:sync-products', ['--force' => true]);
-        $this->assertEquals(0, $exitCode);
+        $this->assertSame(0, $exitCode);
 
+        $this->assertDatabaseHas('ai_tool_products', [
+            'provider_product_id' => 'alaric-101',
+            'provider' => 'alaric',
+            'name' => 'Alaric AI Tool',
+            'is_active' => 1,
+            'in_stock' => 1,
+        ]);
         $this->assertDatabaseHas('ai_tool_products', [
             'provider_product_id' => 'pixelsub:101',
             'provider' => 'pixelsub',
             'name' => 'PixelSub AI Tool',
             'is_active' => 1,
         ]);
-        $this->assertDatabaseHas('ai_tool_products', [
-            'provider_product_id' => 'legacy-alaric-product',
-            'is_active' => 0,
-            'in_stock' => 0,
-        ]);
-        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'alaricstore.com'));
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'alaricstore.com'));
     }
 
     public function test_customer_purchase_flow_with_idempotency_and_wallet_deduction()
