@@ -29,11 +29,6 @@ Schedule::command('smspool:check-balance')->hourly()->withoutOverlapping();
 // Schedule SMSPool price update every 5 minutes
 Schedule::command('smspool:update-prices')->everyFiveMinutes()->withoutOverlapping();
 
-// Refresh Fadded Logs Marketplace products, prices, and stock every 20 seconds.
-Schedule::command('fadded:sync')
-    ->everyTwentySeconds()
-    ->withoutOverlapping()
-    ->when(fn () => app(\App\Services\FaddedApi::class)->isConfigured());
 
 // Refresh Rakib Socials Logs Marketplace categories, prices, and stock every 20 seconds.
 // The scheduler's overlap lock prevents a new sync while the previous sync is still running.
