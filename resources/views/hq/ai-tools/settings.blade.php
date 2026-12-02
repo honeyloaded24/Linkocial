@@ -30,6 +30,7 @@
                     <h6 class="fw-bold mb-1">API Connection</h6>
                     @if($apiConfigured)
                         <span class="badge bg-success bg-opacity-15 text-success">At least one API key configured</span>
+                        @if($maskedKey) <span class="badge bg-secondary">Alaric configured</span> @endif
                         @if($maskedPixelSubKey) <span class="badge bg-secondary">PixelSub configured</span> @endif
                         <span class="text-muted small ms-2">Last sync: {{ $lastSync ? \Carbon\Carbon::parse($lastSync)->diffForHumans() : 'Never' }}</span>
                     @else
@@ -60,6 +61,16 @@
             <div class="card-header bg-transparent fw-bold">API Credentials</div>
             <div class="card-body">
                 <div class="mb-3">
+                    <label class="form-label fw-semibold small">Alaric API Key</label>
+                    @if($maskedKey)
+                        <div class="alert alert-secondary small mb-2">
+                            Current key: <code>{{ $maskedKey }}</code> — leave blank to keep the current key.
+                        </div>
+                    @endif
+                    <input type="password" name="alaric_api_key" class="form-control"
+                        placeholder="{{ $apiConfigured ? 'Enter new key to replace current key' : 'Enter your Alaric Store API key' }}"
+                        autocomplete="new-password">
+                    <div class="form-text">The API key is stored securely and never exposed to customers.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold small">PixelSub API Key</label>
@@ -80,15 +91,15 @@
             <div class="card-header bg-transparent fw-bold">Currency & Pricing</div>
             <div class="card-body">
                 <div class="mb-3">
-                    <label class="form-label fw-semibold small">USD → NGN Exchange Rate</label>
+                    <label class="form-label fw-semibold small">USDT → NGN Exchange Rate</label>
                     <div class="input-group">
                         <span class="input-group-text">₦</span>
                         <input type="number" name="usdt_to_ngn_rate" class="form-control"
                             value="{{ old('usdt_to_ngn_rate', $exchangeRate) }}"
                             step="0.01" min="1" required>
-                        <span class="input-group-text">per 1 USD</span>
+                        <span class="input-group-text">per 1 USDT</span>
                     </div>
-                    <div class="form-text">This rate is used to convert PixelSub's USD provider cost to NGN before markup.</div>
+                    <div class="form-text">This rate is used to convert Alaric's USDT provider cost to NGN before markup.</div>
                 </div>
 
                 <div class="mb-3">
@@ -160,9 +171,10 @@ function testConnection() {
         headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, Accept: 'application/json' }
     }).then(r => r.json()).then(d => {
         var connections = d.connections || {};
-        var any = connections.pixelsub;
+        var both = connections.alaric && connections.pixelsub;
+        var any = connections.alaric || connections.pixelsub;
         var tone = both ? 'success' : (any ? 'warning' : 'danger');
-        var details = '<div class="mt-1">PixelSub: ' + (connections.pixelsub ? 'Connected' : 'Failed / not configured') + '</div>';
+        var details = '<div class="mt-1">Alaric: ' + (connections.alaric ? 'Connected' : 'Failed / not configured') + ' · PixelSub: ' + (connections.pixelsub ? 'Connected' : 'Failed / not configured') + '</div>';
         el.innerHTML = '<div class="alert alert-' + tone + ' py-2 small mb-0"><i class="fa fa-plug me-1"></i>' + d.message + details + '</div>';
     }).catch(() => { el.innerHTML = '<div class="alert alert-danger py-2 small mb-0">Request failed.</div>'; });
 }
