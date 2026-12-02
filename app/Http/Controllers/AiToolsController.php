@@ -8,8 +8,8 @@ use App\Models\AiToolOrder;
 use App\Models\AiToolOrderItem;
 use App\Models\AiToolProduct;
 use App\Models\Transaction;
-use App\Services\PixelSubApiService;
 use App\Services\AlaricApiService;
+use App\Services\PixelSubApiService;
 use App\Services\ProductPricingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +20,8 @@ use Illuminate\Support\Str;
 class AiToolsController extends Controller
 {
     public function __construct(
-        private readonly ProductPricingService $pricingService
+        private readonly ProductPricingService $pricingService,
+        private readonly AlaricApiService $alaricService
     ) {}
 
     // ─── Customer-facing pages ─────────────────────────────────────────────────
@@ -119,13 +120,8 @@ class AiToolsController extends Controller
         $providerCostNgn = round($totalUsdt * $exchangeRate, 2);
         $profitNgn       = round($totalNgn - $providerCostNgn, 2);
         $maxTotalUsdt    = round($totalUsdt * 1.05, 8); // 5% tolerance buffer
-        // Alaric is no longer an active AI Tools provider. Only PixelSub products
-        // may be purchased; historical Alaric orders remain readable and pollable.
-        if ($product->provider !== 'pixelsub') {
-            return back()->with('error', 'This product is no longer available for purchase.');
-        }
-        $provider = 'pixelsub';
-        $providerProductId = preg_replace('/^pixelsub:/', '', $product->provider_product_id);
+        $provider = $product->provider ?: 'alaric';
+        $providerProductId = $provider === 'pixelsub' ? preg_replace('/^pixelsub:/', '', $product->provider_product_id) : $product->provider_product_id;
 
         // ── Balance check ─────────────────────────────────────────────────────
         if ((float) $user->balance < $totalNgn) {
@@ -180,7 +176,9 @@ class AiToolsController extends Controller
                 );
 
                 // ── Submit provider order ─────────────────────────────────────
-                $providerResponse = app(PixelSubApiService::class)->createOrder($providerProductId, $qty, $idempotencyKey);
+                $providerResponse = $provider === 'pixelsub'
+                    ? app(PixelSubApiService::class)->createOrder($providerProductId, $qty, $idempotencyKey)
+                    : $this->alaricService->createOrder($providerProductId, $qty, $maxTotalUsdt, $idempotencyKey);
 
                 if (!($providerResponse['success'] ?? false)) {
                     if (($providerResponse['timed_out'] ?? false) || ($providerResponse['ambiguous'] ?? false)) {
@@ -311,7 +309,7 @@ class AiToolsController extends Controller
 
         // Live-poll the provider if the order is still active
         if (!$order->isTerminal() && !empty($order->provider_order_id)) {
-            $order->livePollStatus($order->provider === 'pixelsub' ? app(PixelSubApiService::class) : app(AlaricApiService::class));
+            $order->livePollStatus($order->provider === 'pixelsub' ? app(PixelSubApiService::class) : $this->alaricService);
             $order->load('items');
         }
 
