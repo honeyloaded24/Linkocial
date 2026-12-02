@@ -39,6 +39,34 @@ class AiToolsIntegrationTest extends TestCase
         }
     }
 
+    public function test_customer_can_open_product_details_by_clicking_product_title()
+    {
+        $user = User::factory()->create(['status' => 'active']);
+        $product = AiToolProduct::create([
+            'provider_product_id' => 'pixelsub:title-click-test',
+            'provider' => 'pixelsub',
+            'name' => 'Clickable AI Product',
+            'slug' => 'clickable-ai-product',
+            'description' => 'Full product details for customers to review before purchase.',
+            'price_usdt' => 2.00,
+            'currency' => 'USD',
+            'in_stock' => true,
+            'is_active' => true,
+            'fulfillment' => 'on_demand',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('ai-tools.index'));
+
+        $response->assertOk();
+        $response->assertSee(route('ai-tools.show', $product->id), false);
+        $response->assertSee('Clickable AI Product');
+        
+        $details = $this->actingAs($user)->get(route('ai-tools.show', $product->id));
+        $details->assertOk();
+        $details->assertSee('Full product details for customers to review before purchase.');
+        $details->assertSee('Confirm Purchase');
+    }
+
     public function test_product_sync_command_imports_only_pixelsub_and_disables_legacy_alaric_products()
     {
         AiToolProduct::create([
@@ -200,6 +228,7 @@ class AiToolsIntegrationTest extends TestCase
             'provider_product_id' => $product->provider_product_id,
             'product_name' => $product->name,
             'idempotency_key' => 'idemp-uuid-12345',
+            'provider' => 'alaric',
             'provider_order_id' => 'alaric-poll-555',
             'status' => AiToolOrder::STATUS_PROCESSING,
             'quantity' => 1,
