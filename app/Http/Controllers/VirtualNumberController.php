@@ -222,6 +222,23 @@ class VirtualNumberController extends Controller
                     $updates['sms_text'] = is_array($smsText) ? implode("\\n", $smsText) : (string) $smsText;
                 }
 
+                // Preserve Grizzly's own cancellation-eligibility timestamp when
+                // recovering an activation after an interrupted purchase response.
+                if (!empty($activation['activationCancel'])) {
+                    try {
+                        $updates['cancel_available_at'] = \\Illuminate\\Support\\Carbon::parse(
+                            $activation['activationCancel'],
+                            'UTC'
+                        )->utc()->toDateTimeString();
+                    } catch (\\Throwable $dateError) {
+                        Log::warning('Grizzly returned an invalid activationCancel timestamp during recovery.', [
+                            'order_id' => $lockedOrder->id,
+                            'activation_id' => $activationId,
+                            'value' => $activation['activationCancel'],
+                        ]);
+                    }
+                }
+
                 $lockedOrder->update($updates);
             });
 
