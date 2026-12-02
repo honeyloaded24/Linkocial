@@ -178,6 +178,42 @@ class AdminLogMarketplaceController extends Controller
      * Delete an existing log product category safely.
      * Prevents accidental data loss by verifying assigned products before deletion.
      */
+    public function bulkDeleteCategories(Request $request)
+    {
+        $validated = $request->validate([
+            'category_ids' => 'required|array|min:1',
+            'category_ids.*' => 'integer|distinct|exists:log_categories,id',
+        ]);
+
+        try {
+            $categories = LogCategory::query()
+                ->whereIn('id', $validated['category_ids'])
+                ->withCount('products')
+                ->get();
+
+            $blocked = $categories->filter(fn ($category) => $category->products_count > 0);
+            if ($blocked->isNotEmpty()) {
+                $names = $blocked->pluck('name')->take(5)->implode(', ');
+                return back()->with('error', 'No categories were deleted. Reassign products from these categories first: ' . $names . ($blocked->count() > 5 ? ', and others.' : '.'));
+            }
+
+            DB::transaction(function () use ($categories) {
+                foreach ($categories as $category) {
+                    if ($category->products()->exists()) {
+                        throw new \\RuntimeException('A selected category received products during deletion.');
+                    }
+                }
+                LogCategory::whereIn('id', $categories->pluck('id'))->delete();
+            });
+
+            \\App\\Models\\ActivityLog::log('Bulk deleted ' . $categories->count() . ' empty Logs Marketplace categories', auth()->user());
+            return back()->with('success', $categories->count() . ' empty categor' . ($categories->count() === 1 ? 'y' : 'ies') . ' permanently deleted.');
+        } catch (\\Throwable $e) {
+            Log::error('Bulk Logs Marketplace category deletion failed: ' . $e->getMessage());
+            return back()->with('error', 'Could not delete the selected categories. Please try again.');
+        }
+    }
+
     public function deleteCategory(Request $request, $id)
     {
         try {
