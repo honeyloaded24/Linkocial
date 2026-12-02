@@ -647,8 +647,6 @@
     </div>
 </div>
 
-@endsection
-
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -673,3 +671,7 @@ document.addEventListener('DOMContentLoaded', function () {
     update();
 });
 </script>
+
+@endsection
+
+
