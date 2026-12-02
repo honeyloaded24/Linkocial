@@ -329,8 +329,8 @@
                                   onsubmit="return confirm('Confirm Rakib shows this order as completed and these credentials are correct? This completes Linkocial delivery without another wallet debit or refund.');">
                                 @csrf
                                 <label class="form-label fw-bold">Recover confirmed Rakib delivery</label>
-                                <textarea name="credentials" class="form-control font-monospace" rows="4" maxlength="50000" required placeholder="Paste one complete account credential per line."></textarea>
-                                <small class="text-muted d-block mt-1">Only use after confirming the order is completed in Rakib. Enter exactly {{ (int) $order->quantity }} credential line(s). Credentials will be saved for customer delivery.</small>
+                                <textarea name="credentials" class="form-control font-monospace" rows="4" maxlength="50000" required placeholder="Paste the complete account details. For multiple accounts, separate each account with a blank line."></textarea>
+                                <small class="text-muted d-block mt-1">Only use after confirming the order is completed in Rakib. Enter exactly {{ (int) $order->quantity }} account block(s). Multi-line details for one account stay together; separate multiple accounts with a blank line.</small>
                                 <button type="submit" class="btn btn-success btn-sm mt-3"><i class="fa-solid fa-check me-1"></i> Save Credentials & Complete Order</button>
                             </form>
                         </div>
