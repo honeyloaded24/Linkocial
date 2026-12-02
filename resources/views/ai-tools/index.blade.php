@@ -154,6 +154,7 @@
     @endif
 
     {{-- Products Grid --}}
+    <div id="ai-tool-product-results" aria-live="polite" aria-busy="false">
     @if($products->count())
         <div class="row g-3">
             @foreach($products as $product)
@@ -207,6 +208,76 @@
             @endif
         </div>
     @endif
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const form = document.querySelector('form input[name="search"]')?.closest('form');
+        const results = document.getElementById('ai-tool-product-results');
+        if (!form || !results) return;
+
+        const searchInput = form.querySelector('input[name="search"]');
+        let debounceTimer;
+        let activeRequest;
+
+        async function loadProducts(url) {
+            if (activeRequest) activeRequest.abort();
+            activeRequest = new AbortController();
+            results.setAttribute('aria-busy', 'true');
+            results.style.opacity = '0.55';
+
+            try {
+                const response = await fetch(url, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+                    signal: activeRequest.signal
+                });
+                if (!response.ok) throw new Error('Search request failed');
+
+                const html = await response.text();
+                const parsed = new DOMParser().parseFromString(html, 'text/html');
+                const updatedResults = parsed.getElementById('ai-tool-product-results');
+                if (!updatedResults) throw new Error('Search results could not be loaded');
+
+                results.innerHTML = updatedResults.innerHTML;
+                const nextUrl = new URL(url, window.location.origin);
+                window.history.replaceState({}, '', nextUrl.pathname + nextUrl.search);
+            } catch (error) {
+                if (error.name !== 'AbortError') console.error('AI Tools search failed:', error);
+            } finally {
+                results.setAttribute('aria-busy', 'false');
+                results.style.opacity = '';
+            }
+        }
+
+        function buildUrl() {
+            const url = new URL(form.action || window.location.href, window.location.origin);
+            const data = new FormData(form);
+            url.search = '';
+            for (const [key, value] of data.entries()) {
+                if (String(value).trim() !== '') url.searchParams.set(key, value);
+            }
+            return url;
+        }
+
+        searchInput?.addEventListener('input', function () {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => loadProducts(buildUrl()), 300);
+        });
+
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            clearTimeout(debounceTimer);
+            loadProducts(buildUrl());
+        });
+
+        results.addEventListener('click', function (event) {
+            const link = event.target.closest('.pagination a');
+            if (!link) return;
+            event.preventDefault();
+            loadProducts(link.href);
+        });
+    });
+    </script>
 
 </div>
 @endsection
