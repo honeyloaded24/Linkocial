@@ -107,7 +107,12 @@ class SyncAiToolProducts extends Command
                         $data['is_active'] = true;
                     }
 
-                    if (!empty($p['description'])) $data['description'] = (string) $p['description'];
+                    // PixelSub supplies catalogue descriptions. Alaric's documented /products
+                    // response does not, so its descriptions are admin-managed and must never
+                    // be overwritten by provider syncs.
+                    if ($source['provider'] === 'pixelsub' && !empty($p['description'])) {
+                        $data['description'] = (string) $p['description'];
+                    }
                     if ($categoryId) $data['category_id'] = $categoryId;
 
                     $existing = AiToolProduct::where('provider_product_id', $providerId)->first();
