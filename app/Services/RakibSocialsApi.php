@@ -28,7 +28,7 @@ class RakibSocialsApi
 
     protected function request()
     {
-        return Http::acceptJson()->withToken($this->apiKey)->timeout(35);
+        return Http::acceptJson()->withToken($this->apiKey)->connectTimeout(10)->timeout(90);
     }
 
     protected function failure(int $status, ?string $error, ?string $detail): array
@@ -139,24 +139,23 @@ class RakibSocialsApi
 
             $payload = $response->json();
 
-            // Rakib documents HTTP 201 with order_id, product, quantity, charge and keys.
-            // Validate the complete delivery payload before allowing the controller to
-            // mark the order completed or release credentials to the customer.
+            // The credentials are the authoritative delivery signal. Rakib's order_id,
+            // product, quantity and charge are useful metadata, but must not prevent
+            // delivery when a successful response contains the requested credentials.
             $keys = $payload['keys'] ?? null;
             $normalizedKeys = is_array($keys)
                 ? array_values(array_map(fn ($key) => is_string($key) ? trim($key) : '', $keys))
                 : [];
 
-            $validOrderId = isset($payload['order_id']) && (string) $payload['order_id'] !== '';
-            $validQuantity = isset($payload['quantity']) && (int) $payload['quantity'] === $quantity;
             $validKeys = count($normalizedKeys) === $quantity
                 && count(array_filter($normalizedKeys, fn ($key) => $key !== '')) === $quantity;
+            $quantityMatches = !isset($payload['quantity']) || (int) $payload['quantity'] === $quantity;
 
-            if (!$validOrderId || !$validQuantity || !$validKeys) {
-                Log::error('Rakib Socials returned an invalid successful purchase payload.', [
+            if (!$validKeys || !$quantityMatches) {
+                Log::error('Rakib Socials returned a successful response without a valid credential set.', [
                     'http_status' => $response->status(),
-                    'order_id_present' => $validOrderId,
-                    'quantity_matches' => $validQuantity,
+                    'order_id_present' => isset($payload['order_id']) && (string) $payload['order_id'] !== '',
+                    'quantity_matches' => $quantityMatches,
                     'expected_key_count' => $quantity,
                     'received_key_count' => count($normalizedKeys),
                 ]);
@@ -165,9 +164,9 @@ class RakibSocialsApi
                     'success' => false,
                     'ambiguous' => true,
                     'code' => 'INCOMPLETE_DELIVERY',
-                    'admin_message' => 'Rakib Socials returned HTTP ' . $response->status() . ' but its order ID, quantity or keys did not match the purchase.',
+                    'admin_message' => 'Rakib Socials returned HTTP ' . $response->status() . ' but did not return the expected credential set.',
                     'customer_message' => 'Your purchase is being verified. Your wallet has not been refunded because the provider outcome is uncertain.',
-                    'message' => 'Provider accepted the order but its delivery payload could not be safely validated.',
+                    'message' => 'Provider accepted the request but its credential payload could not be safely validated.',
                     'provider_order_id' => $payload['order_id'] ?? null,
                 ];
             }
@@ -175,7 +174,7 @@ class RakibSocialsApi
             return [
                 'success' => true,
                 'data' => ['items' => array_map(fn ($key) => ['content' => $key, 'details' => $key], $normalizedKeys)],
-                'provider_order_id' => (string) $payload['order_id'],
+                'provider_order_id' => isset($payload['order_id']) ? (string) $payload['order_id'] : null,
                 'provider_product' => $payload['product'] ?? null,
                 'charge' => isset($payload['charge']) && is_numeric($payload['charge']) ? (float) $payload['charge'] : null,
             ];
