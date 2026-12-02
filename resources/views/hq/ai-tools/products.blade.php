@@ -46,6 +46,7 @@
         @endif
     </form>
 
+    <div id="admin-ai-product-results" aria-live="polite" aria-busy="false">
     <div class="card border-0 shadow-sm">
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -119,6 +120,7 @@
     @if($products->hasPages())
     <div class="d-flex justify-content-center mt-4">{{ $products->links() }}</div>
     @endif
+    </div>
 </div>
 
 {{-- Edit Product Modal --}}
@@ -293,19 +295,94 @@ document.addEventListener('DOMContentLoaded', function() {
         startAutoSync();
     }
 
-    document.querySelectorAll('.btn-edit-product').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            openEdit(
-                this.dataset.id,
-                this.dataset.name,
-                this.dataset.description,
-                this.dataset.categoryId,
-                parseFloat(this.dataset.markupPct) || 0,
-                parseFloat(this.dataset.markupFixed) || 0,
-                parseInt(this.dataset.sortOrder) || 0
-            );
-        });
+    document.addEventListener('click', function(event) {
+        var btn = event.target.closest('.btn-edit-product');
+        if (!btn) return;
+        openEdit(
+            btn.dataset.id,
+            btn.dataset.name,
+            btn.dataset.description,
+            btn.dataset.categoryId,
+            parseFloat(btn.dataset.markupPct) || 0,
+            parseFloat(btn.dataset.markupFixed) || 0,
+            parseInt(btn.dataset.sortOrder) || 0
+        );
     });
+
+    var filterForm = document.querySelector('form input[name="search"]')?.closest('form');
+    var results = document.getElementById('admin-ai-product-results');
+    if (filterForm && results) {
+        var searchInput = filterForm.querySelector('input[name="search"]');
+        var statusSelect = filterForm.querySelector('select[name="status"]');
+        var debounceTimer;
+        var activeRequest;
+
+        async function loadAdminProducts(url) {
+            if (activeRequest) activeRequest.abort();
+            activeRequest = new AbortController();
+            results.setAttribute('aria-busy', 'true');
+            results.style.opacity = '0.55';
+
+            try {
+                var response = await fetch(url, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+                    signal: activeRequest.signal
+                });
+                if (!response.ok) throw new Error('Product search request failed');
+
+                var html = await response.text();
+                var parsed = new DOMParser().parseFromString(html, 'text/html');
+                var updatedResults = parsed.getElementById('admin-ai-product-results');
+                if (!updatedResults) throw new Error('Product results could not be loaded');
+
+                results.innerHTML = updatedResults.innerHTML;
+                var nextUrl = new URL(url, window.location.origin);
+                window.history.replaceState({}, '', nextUrl.pathname + nextUrl.search);
+            } catch (error) {
+                if (error.name !== 'AbortError') console.error('Admin AI Tools search failed:', error);
+            } finally {
+                results.setAttribute('aria-busy', 'false');
+                results.style.opacity = '';
+            }
+        }
+
+        function buildAdminUrl() {
+            var url = new URL(filterForm.action || window.location.href, window.location.origin);
+            var data = new FormData(filterForm);
+            url.search = '';
+            for (var pair of data.entries()) {
+                if (String(pair[1]).trim() !== '') url.searchParams.set(pair[0], pair[1]);
+            }
+            return url;
+        }
+
+        if (searchInput) {
+            searchInput.addEventListener('input', function() {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(function() { loadAdminProducts(buildAdminUrl()); }, 300);
+            });
+        }
+
+        if (statusSelect) {
+            statusSelect.addEventListener('change', function() {
+                clearTimeout(debounceTimer);
+                loadAdminProducts(buildAdminUrl());
+            });
+        }
+
+        filterForm.addEventListener('submit', function(event) {
+            event.preventDefault();
+            clearTimeout(debounceTimer);
+            loadAdminProducts(buildAdminUrl());
+        });
+
+        results.addEventListener('click', function(event) {
+            var link = event.target.closest('.pagination a');
+            if (!link) return;
+            event.preventDefault();
+            loadAdminProducts(link.href);
+        });
+    }
 });
 </script>
 @endpush
