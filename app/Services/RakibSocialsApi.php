@@ -50,7 +50,7 @@ class RakibSocialsApi
             'status' => $status,
             'code' => $code,
             'admin_message' => $adminMessage,
-            'customer_message' => $status >= 500
+            'customer_message' => ($status === 408 || $status >= 500)
                 ? 'Your purchase is being verified. Your wallet has not been refunded because the provider outcome is uncertain.'
                 : $customerMessage,
             'message' => $adminMessage,
