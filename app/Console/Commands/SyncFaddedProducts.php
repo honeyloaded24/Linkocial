@@ -59,7 +59,7 @@ class SyncFaddedProducts extends Command
             }
             return mb_strtolower(trim(preg_replace('/\\s+/', ' ', (string) $value)));
         };
-        $isAllowedCategory = static fn (string $category): bool => in_array($category, $allowedCategories, true);
+        $isAllowedCategory = static fn (string $category): bool => (bool) preg_match('/^(?:vpn|streaming sites?|tools?)(?:\\b|$)/i', $category);
 
         // Permanently remove existing Fadded catalogue entries outside the retained categories.
         // Keep order history intact; log_orders.log_product_id is nullableOnDelete.
@@ -95,7 +95,7 @@ class SyncFaddedProducts extends Command
 
         $excludedKeys = DB::table('fadded_excluded_products')->pluck('product_key')->map(fn ($key) => (string) $key)->flip();
 
-        $pricingService = app(\\App\\Services\\ProductPricingService::class);
+        $pricingService = app(\App\Services\ProductPricingService::class);
         $markupRate = (float) Setting::get('markup_logs_market', 20.0);
         $markupMultiplier = 1 + ($markupRate / 100);
 
