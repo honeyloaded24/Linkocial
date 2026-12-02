@@ -296,6 +296,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/logs/hot-picks/toggle/{id}', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'toggleHotPick'])->name('hq.logs.hot-picks.toggle');
         Route::post('/logs/hot-picks/reorder', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'reorderHotPicks'])->name('hq.logs.hot-picks.reorder');
         Route::get('/logs/orders', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'orders'])->name('hq.logs.orders');
+        Route::post('/logs/orders/{id}/recover-rakib', [\\App\\Http\\Controllers\\AdminLogMarketplaceController::class, 'recoverRakibOrder'])->name('hq.logs.orders.recover-rakib');
         
         // Local Logs Routes
         Route::post('/logs/categories', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'storeCategory'])->name('hq.logs.category.store');
