@@ -383,7 +383,7 @@
                 <div class="p-4 rounded-4 bg-light bg-opacity-75 border">
                     <h6 class="fw-bold mb-2"><i class="fa-solid fa-rotate text-warning me-2"></i> Marketplace Controls</h6>
                     <p class="text-muted small mb-3">
-                        Manage catalog products or trigger synchronization with Fadded provider API.
+                        Manage your marketplace catalogue or synchronize API products from Rakib Socials.
                     </p>
                     <div class="d-flex flex-column gap-2">
                         <a href="{{ route('hq.logs.index') }}" class="btn btn-outline-warning rounded-pill w-100 fw-bold py-2 shadow-sm text-start text-dark">
@@ -392,7 +392,7 @@
                         <form action="{{ route('hq.logs.sync') }}" method="POST">
                             @csrf
                             <button type="submit" class="btn btn-primary-custom rounded-pill w-100 fw-bold py-2 shadow-sm text-start">
-                                <i class="fa-solid fa-bolt me-2"></i> Sync API Products from Fadded Now
+                                <i class="fa-solid fa-bolt me-2"></i> Sync API Products from Rakib Socials Now
                             </button>
                         </form>
                     </div>
