@@ -90,6 +90,10 @@ class SyncRakibSocialsProducts extends Command
 
                 $product = LogProduct::where('api_product_key', $providerKey)->first();
                 if ($product) {
+                    // Preserve the category selected by an administrator. Provider category
+                    // mapping is only used when creating a product for the first time.
+                    unset($data['log_category_id']);
+
                     // Keep administrator visibility choices intact during provider sync.
                     $product->update($data);
                 } else {
