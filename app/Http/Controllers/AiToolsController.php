@@ -52,8 +52,18 @@ class AiToolsController extends Controller
             ->orderBy('sort_order')
             ->orderBy('name');
 
-        if ($search = $request->get('search')) {
-            $query->where('name', 'like', '%' . $search . '%');
+        $search = trim((string) $request->input('search', ''));
+        $search = mb_substr($search, 0, 100);
+
+        if ($search !== '') {
+            $query->where(function ($searchQuery) use ($search) {
+                $term = '%' . $search . '%';
+                $searchQuery->where('name', 'like', $term)
+                    ->orWhere('description', 'like', $term)
+                    ->orWhereHas('category', function ($categoryQuery) use ($term) {
+                        $categoryQuery->where('name', 'like', $term);
+                    });
+            });
         }
 
         if ($categoryId = $request->get('category')) {
