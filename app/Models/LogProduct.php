@@ -104,19 +104,19 @@ class LogProduct extends Model
                 continue;
             }
 
-            // If line is primarily a Telegram / Fadded promotion or contact link
-            $isPromoOrTelegram = preg_match('/(?:t\.me|telegram|fadded)/i', $trimmed);
+            // If line is primarily a Telegram /  promotion or contact link
+            $isPromoOrTelegram = preg_match('/(?:t\.me|telegram|)/i', $trimmed);
             
             if ($isPromoOrTelegram) {
-                if (preg_match('/^(?:join|channel|telegram|support|updates|contact|powered by|visit|group|official|\*|•|-|—).*?(?:t\.me|telegram|fadded)/i', $trimmed) ||
-                    preg_match('/(?:t\.me|telegram|fadded).*?(?:channel|group|support|updates|link|bot)?$/i', $trimmed)) {
+                if (preg_match('/^(?:join|channel|telegram|support|updates|contact|powered by|visit|group|official|\*|•|-|—).*?(?:t\.me|telegram|)/i', $trimmed) ||
+                    preg_match('/(?:t\.me|telegram|).*?(?:channel|group|support|updates|link|bot)?$/i', $trimmed)) {
                     continue;
                 }
 
                 $trimmed = preg_replace('/https?:\/\/(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)\/[a-zA-Z0-9_+\-\/]+/i', '', $trimmed);
                 $trimmed = preg_replace('/(?:^|\s)(?:t\.me|telegram\.me)\/[a-zA-Z0-9_+\-\/]+/i', '', $trimmed);
                 $trimmed = preg_replace('/@(?:[a-zA-Z0-9_]+)/i', '', $trimmed);
-                $trimmed = preg_replace('/(?i)\bfadded(?:\.net|\.com|\.org|\.io)?\b/i', '', $trimmed);
+                $trimmed = preg_replace('/(?i)\b(?:\.net|\.com|\.org|\.io)?\b/i', '', $trimmed);
             }
 
             // Strip leftover artifacts
@@ -137,7 +137,7 @@ class LogProduct extends Model
             return '';
         }
 
-        $text = preg_replace('/(?i)\bfadded(?:\.net|\.com|\.org|\.io)?\b/i', '', $text);
+        $text = preg_replace('/(?i)\b(?:\.net|\.com|\.org|\.io)?\b/i', '', $text);
         $text = preg_replace('/https?:\/\/[^\s]+/i', '', $text);
         $text = preg_replace('/@(?:[a-zA-Z0-9_]+)/i', '', $text);
         $text = preg_replace('/\[\s*\]|\(\s*\)/', '', $text);
