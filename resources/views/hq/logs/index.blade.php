@@ -303,12 +303,18 @@
                             <p class="mb-0 small">No categories found. Create your first category above.</p>
                         </div>
                     @else
+                        <form id="bulkDeleteLogCategoriesForm" action="{{ route('hq.logs.category.bulk-delete') }}" method="POST" onsubmit="return confirm('Permanently delete all selected empty categories? This cannot be undone.');" class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 p-2 rounded-3 border bg-light">
+                            @csrf
+                            <small class="text-muted">Select multiple empty categories to delete together. Categories containing products must be reassigned first.</small>
+                            <button type="submit" class="btn btn-sm btn-danger" id="bulkDeleteLogCategoriesButton" disabled><i class="fa-solid fa-trash-can me-1"></i> Delete Selected (<span id="selectedLogCategoryCount">0</span>)</button>
+                        </form>
                         <div class="border rounded-3 overflow-hidden">
                             <div class="table-responsive" style="max-height: 400px;">
                                 <table class="table table-hover align-middle mb-0">
                                     <thead class="bg-light text-muted small text-uppercase" style="font-size: 0.72rem;">
                                         <tr>
-                                            <th class="ps-3 py-2">Category Name</th>
+                                            <th class="ps-3 py-2" style="width:44px;"><input type="checkbox" class="form-check-input" id="selectAllEmptyLogCategories" aria-label="Select all empty categories"></th>
+                                            <th class="py-2">Category Name</th>
                                             <th class="py-2 text-center">Assigned Products</th>
                                             <th class="pe-3 py-2 text-end">Action</th>
                                         </tr>
@@ -317,6 +323,9 @@
                                         @foreach($categories as $cat)
                                         @php $pCount = $cat->products_count ?? $cat->products()->count(); @endphp
                                         <tr>
+                                            <td class="ps-3">
+                                                <input type="checkbox" class="form-check-input log-category-bulk-checkbox" name="category_ids[]" value="{{ $cat->id }}" form="bulkDeleteLogCategoriesForm" {{ $pCount > 0 ? 'disabled title=This category contains products; reassign them first' : '' }} aria-label="Select {{ $cat->name }}">
+                                            </td>
                                             <td class="ps-3">
                                                 <div class="d-flex align-items-center gap-2">
                                                     <i class="fa-solid fa-folder text-warning fs-6"></i>
@@ -353,7 +362,7 @@
                                         </tr>
                                         @if($pCount > 0)
                                         <tr class="collapse bg-light" id="reassignBox{{ $cat->id }}">
-                                            <td colspan="3" class="p-3">
+                                            <td colspan="4" class="p-3">
                                                 <div class="p-3 rounded-3 bg-white border border-danger border-opacity-25 shadow-sm">
                                                     <div class="d-flex align-items-center gap-2 text-danger fw-bold small mb-2">
                                                         <i class="fa-solid fa-triangle-exclamation"></i>
@@ -640,3 +649,27 @@
 
 @endsection
 
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const selectAll = document.getElementById('selectAllEmptyLogCategories');
+    const boxes = Array.from(document.querySelectorAll('.log-category-bulk-checkbox:not(:disabled)'));
+    const button = document.getElementById('bulkDeleteLogCategoriesButton');
+    const count = document.getElementById('selectedLogCategoryCount');
+    const update = () => {
+        const selected = boxes.filter(box => box.checked).length;
+        if (count) count.textContent = selected;
+        if (button) button.disabled = selected === 0;
+        if (selectAll) {
+            selectAll.checked = boxes.length > 0 && selected === boxes.length;
+            selectAll.indeterminate = selected > 0 && selected < boxes.length;
+        }
+    };
+    if (selectAll) selectAll.addEventListener('change', () => {
+        boxes.forEach(box => { box.checked = selectAll.checked; });
+        update();
+    });
+    boxes.forEach(box => box.addEventListener('change', update));
+    update();
+});
+</script>
