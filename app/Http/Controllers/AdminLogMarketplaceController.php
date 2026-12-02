@@ -200,15 +200,15 @@ class AdminLogMarketplaceController extends Controller
             DB::transaction(function () use ($categories) {
                 foreach ($categories as $category) {
                     if ($category->products()->exists()) {
-                        throw new \\RuntimeException('A selected category received products during deletion.');
+                        throw new \RuntimeException('A selected category received products during deletion.');
                     }
                 }
                 LogCategory::whereIn('id', $categories->pluck('id'))->delete();
             });
 
-            \\App\\Models\\ActivityLog::log('Bulk deleted ' . $categories->count() . ' empty Logs Marketplace categories', auth()->user());
+            \App\Models\ActivityLog::log('Bulk deleted ' . $categories->count() . ' empty Logs Marketplace categories', auth()->user());
             return back()->with('success', $categories->count() . ' empty categor' . ($categories->count() === 1 ? 'y' : 'ies') . ' permanently deleted.');
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             Log::error('Bulk Logs Marketplace category deletion failed: ' . $e->getMessage());
             return back()->with('error', 'Could not delete the selected categories. Please try again.');
         }
