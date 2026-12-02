@@ -378,10 +378,18 @@ class LogMarketplaceController extends Controller
                     }
                 }
 
-                $order->update($successUpdate);
+                // Persist delivery and local stock together. A database failure must not
+                // leave a completed order with stock unchanged (or vice versa).
+                DB::transaction(function () use ($order, $product, $successUpdate, $request) {
+                    $lockedOrder = LogOrder::lockForUpdate()->findOrFail($order->id);
+                    if ($lockedOrder->status !== 'pending') {
+                        throw new \\RuntimeException('Marketplace order is no longer pending; refusing a second completion.');
+                    }
 
-                // Deduct local stock
-                $product->decrement('in_stock', (int) $request->quantity);
+                    $lockedProduct = LogProduct::lockForUpdate()->findOrFail($product->id);
+                    $lockedOrder->update($successUpdate);
+                    $lockedProduct->decrement('in_stock', (int) $request->quantity);
+                });
 
                 return redirect()->route('logs.order', $order->id)->with('success', 'Purchase successful! Here are your items.');
             } elseif (!empty($response['ambiguous'])) {
