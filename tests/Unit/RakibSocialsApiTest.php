@@ -135,4 +135,47 @@ class RakibSocialsApiTest extends TestCase
         $this->assertSame('CONNECTION_ERROR', $result['code']);
         $this->assertStringContainsString('not been refunded', $result['customer_message']);
     }
+    public function test_successful_purchase_extracts_details_from_account_objects_and_ignores_links(): void
+    {
+        Http::fake([
+            'rakibsocials.com/api/v1/buy' => Http::response([
+                'order_id' => 164248,
+                'quantity' => 1,
+                'keys' => [[
+                    'details' => "username@example.com\\tpassword123\\t19715777746",
+                    'link' => '19715777746',
+                ]],
+            ], 201),
+        ]);
+
+        $result = app(RakibSocialsApi::class)->buy(123, 1);
+
+        $this->assertTrue($result['success']);
+        $this->assertSame([[
+            'content' => "username@example.com\\tpassword123\\t19715777746",
+            'details' => "username@example.com\\tpassword123\\t19715777746",
+        ]], $result['data']['items']);
+        $this->assertStringNotContainsString('19715777746', $result['data']['items'][0]['content']);
+    }
+
+    public function test_empty_account_details_are_ambiguous_even_when_link_is_present(): void
+    {
+        Http::fake([
+            'rakibsocials.com/api/v1/buy' => Http::response([
+                'order_id' => 164249,
+                'quantity' => 1,
+                'keys' => [[
+                    'details' => '',
+                    'link' => 'https://provider.example/account',
+                ]],
+            ], 201),
+        ]);
+
+        $result = app(RakibSocialsApi::class)->buy(123, 1);
+
+        $this->assertFalse($result['success']);
+        $this->assertTrue($result['ambiguous']);
+        $this->assertSame('INCOMPLETE_DELIVERY', $result['code']);
+    }
+
 }
