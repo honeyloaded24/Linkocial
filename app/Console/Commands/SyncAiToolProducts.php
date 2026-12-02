@@ -100,6 +100,13 @@ class SyncAiToolProducts extends Command
                         'fulfillment' => 'on_demand',
                         'last_synced_at' => now(),
                     ];
+                    // Products returned by Alaric are active again now that its
+                    // storefront integration has been restored. Keep PixelSub's
+                    // existing admin activation state unchanged.
+                    if ($source['provider'] === 'alaric') {
+                        $data['is_active'] = true;
+                    }
+
                     if (!empty($p['description'])) $data['description'] = (string) $p['description'];
                     if ($categoryId) $data['category_id'] = $categoryId;
 
