@@ -114,11 +114,12 @@ class SyncFaddedProducts extends Command
             if (!empty($item['category'])) {
                 $catName = is_array($item['category']) ? ($item['category']['name'] ?? 'General') : (string)$item['category'];
                 if (!empty(trim($catName))) {
-                    $cat = LogCategory::firstOrCreate(
-                        ['name' => trim($catName)],
-                        ['is_active' => true]
-                    );
-                    $categoryId = $cat->id;
+                    // Provider sync must not create categories: administrators manage
+                    // the marketplace category list and may intentionally delete entries.
+                    $cat = LogCategory::query()
+                        ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($catName))])
+                        ->first();
+                    $categoryId = $cat?->id;
                 }
             }
 
