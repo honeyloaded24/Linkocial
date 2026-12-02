@@ -8,7 +8,6 @@ use App\Models\LogProduct;
 use App\Models\LogOrder;
 use App\Models\Transaction;
 use App\Models\Setting;
-use App\Services\FaddedApi;
 use App\Services\RakibSocialsApi;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
