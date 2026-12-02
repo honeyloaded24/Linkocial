@@ -109,7 +109,7 @@ class LogProduct extends Model
             
             if ($isPromoOrTelegram) {
                 if (preg_match('/^(?:join|channel|telegram|support|updates|contact|powered by|visit|group|official|\*|•|-|—).*?(?:t\.me|telegram)/i', $trimmed) ||
-                    preg_match('/(?:t\.me|telegram|).*?(?:channel|group|support|updates|link|bot)?$/i', $trimmed)) {
+                    preg_match('/(?:t\.me|telegram).*?(?:channel|group|support|updates|link|bot)?$/i', $trimmed)) {
                     continue;
                 }
 
