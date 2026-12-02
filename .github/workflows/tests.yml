@@ -55,5 +55,8 @@ jobs:
       - name: Run Rakib Socials API Tests
         run: php artisan test --filter=RakibSocialsApiTest
 
+      - name: Run Rakib Marketplace Purchase Tests
+        run: php artisan test --filter=RakibMarketplacePurchaseTest
+
       - name: Run Financial Integrity Regression Tests
         run: php artisan test --filter='GiftCardBackendFoundationTest|VirtualNumberRefundIntegrityTest|DaisySmsServiceTest|DaisySmsPollingFallbackTest|DaisySmsUnresolvedReconciliationTest|GrizzlySmsServiceTest|AiToolsIntegrationTest|AffiliateLedgerReconciliationTest|AlaricAmbiguousResponseTest|SmsBowerMiddlePricingTest'
