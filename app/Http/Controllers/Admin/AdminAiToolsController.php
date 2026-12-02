@@ -8,6 +8,7 @@ use App\Models\AiToolOrder;
 use App\Models\AiToolProduct;
 use App\Models\Setting;
 use App\Services\PixelSubApiService;
+use App\Services\AlaricApiService;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Artisan;
