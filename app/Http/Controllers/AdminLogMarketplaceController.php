@@ -167,6 +167,47 @@ class AdminLogMarketplaceController extends Controller
         return view('hq.logs.orders', compact('orders', 'logStats'));
     }
 
+    /**
+     * Recover a Rakib purchase confirmed successful at the provider.
+     */
+    public function recoverRakibOrder(Request $request, $id)
+    {
+        $validated = $request->validate(['credentials' => 'required|string|max:50000']);
+
+        try {
+            $credentials = preg_split('/\\r\\n|\\r|\\n/', trim($validated['credentials']));
+            $credentials = array_values(array_filter(array_map('trim', $credentials), fn ($value) => $value !== ''));
+
+            DB::transaction(function () use ($id, $credentials) {
+                $order = LogOrder::lockForUpdate()->findOrFail($id);
+
+                if ($order->status !== 'processing' || !str_starts_with((string) $order->api_product_key, 'rakibsocials:')) {
+                    throw new \\RuntimeException('Only processing Rakib orders can be recovered.');
+                }
+                if (count($credentials) !== (int) $order->quantity) {
+                    throw new \\RuntimeException('Enter exactly one credential line per purchased account. Expected ' . (int) $order->quantity . ', received ' . count($credentials) . '.');
+                }
+
+                $items = array_map(fn ($credential) => ['content' => $credential, 'details' => $credential], $credentials);
+                $order->update([
+                    'status' => 'completed',
+                    'delivered_items' => json_encode($items, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+                ]);
+
+                $product = LogProduct::whereKey($order->log_product_id)->lockForUpdate()->first();
+                if ($product) {
+                    $product->decrement('in_stock', (int) $order->quantity);
+                }
+            });
+
+            \\App\\Models\\ActivityLog::log('Manually recovered confirmed Rakib Logs Marketplace order #' . $id, auth()->user());
+            return back()->with('success', 'Rakib order #' . $id . ' marked completed. Credentials are saved for customer delivery; no additional wallet debit or refund was made.');
+        } catch (\\Throwable $e) {
+            Log::warning('Rakib Logs Marketplace order recovery failed for order #' . $id . ': ' . $e->getMessage());
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
     public function storeCategory(Request $request)
     {
         $request->validate(['name' => 'required|string|max:255']);
