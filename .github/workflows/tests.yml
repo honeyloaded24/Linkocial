@@ -52,5 +52,8 @@ jobs:
           touch database/database.sqlite
           php artisan migrate --force
 
+      - name: Run Rakib Socials API Tests
+        run: php artisan test --filter=RakibSocialsApiTest
+
       - name: Run Financial Integrity Regression Tests
         run: php artisan test --filter='GiftCardBackendFoundationTest|VirtualNumberRefundIntegrityTest|DaisySmsServiceTest|DaisySmsPollingFallbackTest|DaisySmsUnresolvedReconciliationTest|GrizzlySmsServiceTest|AiToolsIntegrationTest|AffiliateLedgerReconciliationTest|AlaricAmbiguousResponseTest|SmsBowerMiddlePricingTest'
