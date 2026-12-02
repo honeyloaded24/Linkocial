@@ -38,15 +38,6 @@ class LogMarketplaceController extends Controller
             }
         }
 
-        if (!Cache::has('rakibsocials_auto_sync_cooldown') && app(RakibSocialsApi::class)->isConfigured()) {
-            Cache::put('rakibsocials_auto_sync_cooldown', true, 1800);
-            try {
-                Artisan::call('rakibsocials:sync');
-            } catch (\Throwable $syncErr) {
-                Log::warning('Auto-sync rakibsocials:sync warning: ' . $syncErr->getMessage());
-            }
-        }
-
         $categoryQuery = LogCategory::query();
         if (Schema::hasColumn('log_categories', 'is_active')) {
             $categoryQuery->where(function($q) {
