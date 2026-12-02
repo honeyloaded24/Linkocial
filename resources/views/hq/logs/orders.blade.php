@@ -323,6 +323,18 @@
                             </div>
                         @endif
                     </div>
+                    @if($order->status === 'processing' && str_starts_with((string) $order->api_product_key, 'rakibsocials:'))
+                        <div class="px-4 pb-3">
+                            <form method="POST" action="{{ route('hq.logs.orders.recover-rakib', $order->id) }}"
+                                  onsubmit="return confirm('Confirm Rakib shows this order as completed and these credentials are correct? This completes Linkocial delivery without another wallet debit or refund.');">
+                                @csrf
+                                <label class="form-label fw-bold">Recover confirmed Rakib delivery</label>
+                                <textarea name="credentials" class="form-control font-monospace" rows="4" maxlength="50000" required placeholder="Paste one complete account credential per line."></textarea>
+                                <small class="text-muted d-block mt-1">Only use after confirming the order is completed in Rakib. Enter exactly {{ (int) $order->quantity }} credential line(s). Credentials will be saved for customer delivery.</small>
+                                <button type="submit" class="btn btn-success btn-sm mt-3"><i class="fa-solid fa-check me-1"></i> Save Credentials & Complete Order</button>
+                            </form>
+                        </div>
+                    @endif
                     <div class="modal-footer border-top py-2 px-4 bg-light bg-opacity-50">
                         <button type="button" class="btn btn-secondary btn-sm rounded-pill px-3" data-bs-dismiss="modal">Close</button>
                     </div>
