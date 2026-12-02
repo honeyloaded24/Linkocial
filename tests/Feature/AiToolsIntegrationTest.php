@@ -241,6 +241,8 @@ class AiToolsIntegrationTest extends TestCase
             'profit_ngn' => 1500.00,
         ]);
 
+        Setting::set('alaric_api_key', 'legacy-poll-test-key');
+
         Http::fake([
             'https://api.alaricstore.com/api/v1/orders/alaric-poll-555' => Http::response([
                 'success' => true,
