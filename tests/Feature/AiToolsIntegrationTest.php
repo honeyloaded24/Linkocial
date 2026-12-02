@@ -39,59 +39,43 @@ class AiToolsIntegrationTest extends TestCase
         }
     }
 
-    public function test_product_sync_command()
+    public function test_product_sync_command_imports_only_pixelsub_and_disables_legacy_alaric_products()
     {
-        // Mock Alaric API /products response
-        Http::fake([
-            'https://api.alaricstore.com/api/v1/products*' => Http::response([
-                'success' => true,
-                'data' => [
-                    [
-                        'id' => 'test-tool-1',
-                        'name' => 'ChatGPT Plus Shared',
-                        'price' => 2.50,
-                        'currency' => 'USDT',
-                        'in_stock' => true,
-                        'stock' => 10,
-                        'max_quantity' => 5,
-                        'fulfillment' => 'stock',
-                        'price_tiers' => [
-                            ['min_quantity' => 1, 'price' => 2.50],
-                            ['min_quantity' => 3, 'price' => 2.20],
-                        ],
-                    ],
-                    [
-                        'id' => 'test-tool-2',
-                        'name' => 'Midjourney Fast Hours',
-                        'price' => 5.00,
-                        'currency' => 'USDT',
-                        'in_stock' => true,
-                        'stock' => null,
-                        'max_quantity' => 1,
-                        'fulfillment' => 'on_demand',
-                        'price_tiers' => null,
-                    ]
-                ]
-            ], 200),
+        AiToolProduct::create([
+            'provider_product_id' => 'legacy-alaric-product',
+            'provider' => 'alaric',
+            'name' => 'Legacy Alaric Product',
+            'slug' => 'legacy-alaric-product',
+            'price_usdt' => 2.50,
+            'currency' => 'USD',
+            'in_stock' => true,
+            'is_active' => true,
         ]);
 
-        Setting::set('alaric_api_key', 'test_key_123');
+        Setting::set('pixelsub_api_key', 'pixelsub-sync-key');
+        Http::fake([
+            'https://pixelsub-production-f248.up.railway.app/api/v1/products' => Http::response([
+                'success' => true,
+                'data' => [['id' => 101, 'name' => 'PixelSub AI Tool', 'price' => 2.50, 'stock' => 10, 'inStock' => true]],
+            ], 200),
+            'https://pixelsub-production-f248.up.railway.app/api/v1/stock' => Http::response(['101' => 10], 200),
+        ]);
 
         $exitCode = Artisan::call('ai-tools:sync-products', ['--force' => true]);
         $this->assertEquals(0, $exitCode);
 
         $this->assertDatabaseHas('ai_tool_products', [
-            'provider_product_id' => 'test-tool-1',
-            'name' => 'ChatGPT Plus Shared',
-            'in_stock' => 1,
-            'is_active' => 1, // Active so products show on the site immediately upon sync
+            'provider_product_id' => 'pixelsub:101',
+            'provider' => 'pixelsub',
+            'name' => 'PixelSub AI Tool',
+            'is_active' => 1,
         ]);
-
         $this->assertDatabaseHas('ai_tool_products', [
-            'provider_product_id' => 'test-tool-2',
-            'name' => 'Midjourney Fast Hours',
-            'fulfillment' => 'on_demand',
+            'provider_product_id' => 'legacy-alaric-product',
+            'is_active' => 0,
+            'in_stock' => 0,
         ]);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'alaricstore.com'));
     }
 
     public function test_customer_purchase_flow_with_idempotency_and_wallet_deduction()
@@ -103,12 +87,13 @@ class AiToolsIntegrationTest extends TestCase
             'status' => 'active',
         ]);
 
-        Setting::set('alaric_api_key', 'test_key_123');
+        Setting::set('pixelsub_api_key', 'pixelsub-test-key');
         Setting::set('usdt_to_ngn_rate', 1500.0);
         Setting::set('markup_ai_tools', 20.0); // 20% markup
 
         $product = AiToolProduct::create([
-            'provider_product_id' => 'claude-pro-1',
+            'provider_product_id' => 'pixelsub:claude-pro-1',
+            'provider' => 'pixelsub',
             'name' => 'Claude Pro Shared Account',
             'slug' => 'claude-pro-shared',
             'price_usdt' => 3.00,
@@ -119,12 +104,12 @@ class AiToolsIntegrationTest extends TestCase
             'max_quantity' => 2,
         ]);
 
-        // Mock purchase response from Alaric API: PROCESSING
+        // Mock purchase response from PixelSub API: PROCESSING
         Http::fake([
-            'https://api.alaricstore.com/api/v1/orders' => Http::response([
+            'https://pixelsub-production-f248.up.railway.app/api/v1/orders' => Http::response([
                 'success' => true,
                 'data' => [
-                    'id' => 'alaric-ord-999',
+                    'id' => 'pixelsub-ord-999',
                     'status' => 'PROCESSING',
                 ]
             ], 200),
@@ -146,7 +131,7 @@ class AiToolsIntegrationTest extends TestCase
         $order = AiToolOrder::where('user_id', $user->id)->first();
         $this->assertNotNull($order);
         $this->assertNotEmpty($order->idempotency_key);
-        $this->assertEquals('alaric-ord-999', $order->provider_order_id);
+        $this->assertEquals('pixelsub-ord-999', $order->provider_order_id);
         $this->assertEquals(AiToolOrder::STATUS_PROCESSING, $order->status);
 
         // Assert transaction was recorded
@@ -270,12 +255,14 @@ class AiToolsIntegrationTest extends TestCase
 
         $response = $this->actingAs($admin)->post('/hq/ai-tools/settings', [
             'alaric_api_key' => 'new_secret_key_999',
+            'pixelsub_api_key' => 'pixelsub_secret_key_123',
             'usdt_to_ngn_rate' => 1550.00,
             'markup_ai_tools' => 25.00,
         ]);
 
         $response->assertRedirect();
-        $this->assertEquals('new_secret_key_999', Setting::get('alaric_api_key'));
+        $this->assertNotEquals('new_secret_key_999', Setting::get('alaric_api_key'));
+        $this->assertEquals('pixelsub_secret_key_123', Setting::get('pixelsub_api_key'));
         $this->assertEquals(1550.00, (float) Setting::get('usdt_to_ngn_rate'));
         $this->assertEquals(25.00, (float) Setting::get('markup_ai_tools'));
     }
