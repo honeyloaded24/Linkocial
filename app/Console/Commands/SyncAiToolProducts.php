@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\AiToolCategory;
 use App\Models\AiToolProduct;
+use App\Services\AlaricApiService;
 use App\Services\PixelSubApiService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
@@ -32,25 +33,23 @@ class SyncAiToolProducts extends Command
             return self::FAILURE;
         }
 
+        $alaric = app(AlaricApiService::class)->getProducts();
         $pixelSubService = app(PixelSubApiService::class);
         $pixelSub = $pixelSubService->getProducts();
         $stockResponse = $pixelSubService->getStock();
         $stockMap = $stockResponse['data'] ?? [];
 
-        if (!($pixelSub['success'] ?? false)) {
-            $this->error('PixelSub product sync failed. Existing PixelSub catalogue was left unchanged.');
-            Log::error('AI Tools PixelSub product sync failed', ['pixelsub' => $pixelSub]);
+        if (!($alaric['success'] ?? false) && !($pixelSub['success'] ?? false)) {
+            $this->error('Both product APIs failed. Existing catalogue was left unchanged.');
+            Log::error('AI Tools product sync failed for both APIs', ['alaric' => $alaric, 'pixelsub' => $pixelSub]);
             return self::FAILURE;
         }
 
         $created = $updated = $errors = 0;
-        $synced = ['pixelsub' => []];
-
-        // Alaric has been removed from the AI Tools store. Retain historical product
-        // and order records, but make all Alaric catalogue entries unavailable.
-        AiToolProduct::where('provider', 'alaric')->update(['is_active' => false, 'in_stock' => false, 'stock' => 0]);
+        $synced = ['alaric' => [], 'pixelsub' => []];
 
         foreach ([
+            ['provider' => 'alaric', 'result' => $alaric, 'prefix' => '', 'currency' => 'USDT'],
             ['provider' => 'pixelsub', 'result' => $pixelSub, 'prefix' => 'pixelsub:', 'currency' => 'USD'],
         ] as $source) {
             if (!($source['result']['success'] ?? false)) {
