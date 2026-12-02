@@ -486,26 +486,7 @@
                                     </div>
                                     <small class="text-muted" style="font-size: 0.75rem;">Platform conversion rate used to convert foreign provider wholesale costs into NGN.</small>
                                 </div>
-                            </div>
-
-                            <!-- Fadded Logs Marketplace -->
-                            <div class="row g-4 mb-4">
-                                <div class="col-12">
-                                    <h6 class="text-primary small fw-bold text-uppercase mb-1 border-bottom pb-2" style="letter-spacing: 1px;">Fadded.net (Logs Marketplace)</h6>
-                                    <small class="text-muted d-block mb-3">Sign up and get your API key at <a href="https://fadded.net" target="_blank">fadded.net</a>.</small>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label text-muted small fw-bold text-uppercase">Fadded API Key</label>
-                                    <input type="text" name="fadded_api_key" class="form-control border-secondary bg-transparent py-2" value="{{ trim(\App\Models\Setting::get('fadded_api_key', config('services.fadded.key')) ?? '') }}" style="color: var(--text-main);">
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label text-muted small fw-bold text-uppercase">Fadded API URL / Endpoint</label>
-                                    <input type="text" name="fadded_api_url" class="form-control border-secondary bg-transparent py-2" placeholder="https://api.fadded.net/api/v1/reseller" value="{{ \App\Services\FaddedApi::normalizeApiUrl(\App\Models\Setting::get('fadded_api_url', config('services.fadded.url')) ?: 'https://api.fadded.net/api/v1/reseller') }}" style="color: var(--text-main);">
-                                    <small class="text-muted" style="font-size: 0.75rem;">Default: <code>https://api.fadded.net/api/v1/reseller</code></small>
-                                </div>
-                            </div>
-
-                            <!-- Gongozconcept VTU -->
+                            </div><!-- Gongozconcept VTU -->
                             <div class="row g-4 mb-4">
                                 <div class="col-12">
                                     <h6 class="text-primary small fw-bold text-uppercase mb-1 border-bottom pb-2" style="letter-spacing: 1px;">Gongozconcept (VTU Services)</h6>
