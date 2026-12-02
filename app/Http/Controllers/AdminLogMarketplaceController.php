@@ -64,7 +64,7 @@ class AdminLogMarketplaceController extends Controller
 
     public function sync(Request $request)
     {
-        $rakib = app(\\App\\Services\\RakibSocialsApi::class);
+        $rakib = app(\App\Services\RakibSocialsApi::class);
 
         if (!$rakib->isConfigured()) {
             return redirect()->route('hq.logs.index')->with('error', 'No Logs Marketplace API is configured. Add your Rakib Socials API key first.');
@@ -74,7 +74,7 @@ class AdminLogMarketplaceController extends Controller
             $exitCode = Artisan::call('rakibsocials:sync');
             $message = trim(Artisan::output()) ?: ($exitCode === 0 ? 'Rakib Socials sync completed.' : 'Rakib Socials sync failed.');
             $status = $exitCode === 0 ? 'success' : 'error';
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             Log::error('Rakib Socials sync error: ' . $e->getMessage());
             $message = 'Rakib Socials sync failed. Check application logs.';
             $status = 'error';
@@ -86,7 +86,7 @@ class AdminLogMarketplaceController extends Controller
     public function saveRakibSettings(Request $request)
     {
         $request->validate(['rakibsocials_api_key' => 'required|string|max:500']);
-        $key = preg_replace('/^Bearer\\s+/i', '', trim($request->input('rakibsocials_api_key')));
+        $key = preg_replace('/^Bearer\s+/i', '', trim($request->input('rakibsocials_api_key')));
         Setting::set('rakibsocials_api_key', $key);
 
         return redirect()->route('hq.logs.index')->with('success', 'Rakib Socials API key saved successfully.');
