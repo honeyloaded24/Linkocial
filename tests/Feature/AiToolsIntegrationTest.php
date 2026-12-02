@@ -69,6 +69,17 @@ class AiToolsIntegrationTest extends TestCase
 
     public function test_product_sync_command_imports_products_from_both_alaric_and_pixelsub()
     {
+        AiToolProduct::create([
+            'provider_product_id' => 'alaric-101',
+            'provider' => 'alaric',
+            'name' => 'Previously Disabled Alaric Product',
+            'slug' => 'previously-disabled-alaric-product',
+            'price_usdt' => 3.00,
+            'currency' => 'USDT',
+            'in_stock' => false,
+            'is_active' => false,
+        ]);
+
         Setting::set('alaric_api_key', 'alaric-sync-test-key');
         Setting::set('pixelsub_api_key', 'pixelsub-sync-key');
         Http::fake([
