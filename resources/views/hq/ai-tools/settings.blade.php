@@ -160,8 +160,7 @@ function testConnection() {
         headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, Accept: 'application/json' }
     }).then(r => r.json()).then(d => {
         var connections = d.connections || {};
-        var both = connections.alaric && connections.pixelsub;
-        var any = connections.alaric || connections.pixelsub;
+        var any = connections.pixelsub;
         var tone = both ? 'success' : (any ? 'warning' : 'danger');
         var details = '<div class="mt-1">PixelSub: ' + (connections.pixelsub ? 'Connected' : 'Failed / not configured') + '</div>';
         el.innerHTML = '<div class="alert alert-' + tone + ' py-2 small mb-0"><i class="fa fa-plug me-1"></i>' + d.message + details + '</div>';
