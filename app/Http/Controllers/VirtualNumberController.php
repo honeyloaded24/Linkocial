@@ -147,7 +147,8 @@ class VirtualNumberController extends Controller
             $matches = collect($activations)->filter(function ($activation) use ($attempt, $attemptTime, $claimedIds, $countryPrefixes) {
                 $activationId = (string) ($activation['activationId'] ?? $activation['id'] ?? '');
                 $phone = trim((string) ($activation['phoneNumber'] ?? $activation['phone'] ?? ''));
-                $serviceCode = (string) ($activation['serviceCode'] ?? $activation['service'] ?? '');                $countryCode = (string) ($activation['countryCode'] ?? $activation['country'] ?? '');
+                $serviceCode = (string) ($activation['serviceCode'] ?? $activation['service'] ?? '');
+                $countryCode = (string) ($activation['countryCode'] ?? $activation['country'] ?? '');
                 $activationTime = $activation['activationTime'] ?? $activation['createdAt'] ?? null;
 
                 if ($activationId === '' || $phone === '' || in_array($activationId, $claimedIds, true) || $serviceCode === '' || !$activationTime) {
@@ -297,7 +298,8 @@ class VirtualNumberController extends Controller
             }
             return response()->json(Cache::get($staleKey, []));
         }
-        if ($server === 'server4') {            if (empty(\App\Models\Setting::get('daisysms_api_key'))) {
+        if ($server === 'server4') {
+            if (empty(\App\Models\Setting::get('daisysms_api_key'))) {
                 return response()->json([]);
             }
 
@@ -446,7 +448,8 @@ class VirtualNumberController extends Controller
      * Process the purchase of a virtual number (supports Server 1 and Server 2)
      */
     public function purchase(Request $request)
-    {        $request->validate([
+    {
+        $request->validate([
             'country' => 'required',
             'product' => 'required',
         ]);
@@ -595,7 +598,8 @@ class VirtualNumberController extends Controller
                 if ($finalCheckCost > ($expectedPrice + 1.00)) {
                     return response()->json([
                         'error' => "Current price for {$serviceName} has updated from " . money($expectedPrice) . " to " . money($finalCheckCost) . ". Please review the updated quotation and confirm your order.",
-                        'price_changed' => true,                        'old_price' => $expectedPrice,
+                        'price_changed' => true,
+                        'old_price' => $expectedPrice,
                         'new_price' => $finalCheckCost,
                         'formatted_new_price' => money($finalCheckCost),
                     ], 409);
@@ -744,7 +748,8 @@ class VirtualNumberController extends Controller
                 DB::beginTransaction();
                 try {
                     $lockedOrder = \App\Models\VirtualNumberOrder::where('id', $attemptRecord->id)->lockForUpdate()->first();
-                    if ($lockedOrder && $lockedOrder->status === 'processing') {                        $lockedOrder->update(['status' => 'failed', 'sms_text' => 'Rejected: Provider spending ceiling would violate minimum profit margins.']);
+                    if ($lockedOrder && $lockedOrder->status === 'processing') {
+                        $lockedOrder->update(['status' => 'failed', 'sms_text' => 'Rejected: Provider spending ceiling would violate minimum profit margins.']);
                         $refundUser = \App\Models\User::where('id', $user->id)->lockForUpdate()->first();
                         $refundUser->addBalance($finalCheckCost);
                         if ($finalCheckCost > 0) {
@@ -893,7 +898,8 @@ class VirtualNumberController extends Controller
                                 usort($validPools, function ($a, $b) {
                                     return (float) $a['price'] <=> (float) $b['price'];
                                 });
-                                $exhaustedPools = [];                                if (stripos($firstError, 'foxtrot') !== false) $exhaustedPools[] = 'foxtrot';
+                                $exhaustedPools = [];
+                                if (stripos($firstError, 'foxtrot') !== false) $exhaustedPools[] = 'foxtrot';
                                 if (stripos($firstError, 'sierra') !== false) $exhaustedPools[] = 'sierra';
                                 if (stripos($firstError, 'mike') !== false) $exhaustedPools[] = 'mike';
 
@@ -1042,7 +1048,8 @@ class VirtualNumberController extends Controller
                 if ($isDaisyPurchase && ($e instanceof \App\Exceptions\ProviderTimeoutException || str_contains($providerError, 'timed out') || str_contains($providerError, 'timeout') || str_contains($providerError, 'connection'))) {
                     DB::transaction(function () use ($attemptRecord) {
                         $lockedOrder = VirtualNumberOrder::where('id', $attemptRecord->id)->lockForUpdate()->first();
-                        if ($lockedOrder && $lockedOrder->status === 'processing') $lockedOrder->update(['status' => 'unresolved', 'sms_text' => 'DaisySMS purchase outcome is unknown after a network failure. Funds retained for reconciliation; no automatic refund.']);                    });
+                        if ($lockedOrder && $lockedOrder->status === 'processing') $lockedOrder->update(['status' => 'unresolved', 'sms_text' => 'DaisySMS purchase outcome is unknown after a network failure. Funds retained for reconciliation; no automatic refund.']);
+                    });
                     return response()->json(['error' => 'The ' . ($server === 'server4' ? 'Server 4' : 'Server 3') . ' purchase is being verified because the carrier response was interrupted. Please check order history before retrying.', 'order_id' => $attemptRecord->id, 'status' => 'unresolved'], 504);
                 }
                 $isGrizzlyDefiniteRejection = $server === 'server2' && (
@@ -1191,7 +1198,8 @@ class VirtualNumberController extends Controller
             if ($actualCostUsd <= 0) {
                 $actualCostUsd = (float) ($buyResponse['provider_quote_usd'] ?? 0);            }
             if ($actualCostUsd <= 0 && in_array($server, ['server1', 'server2'], true)) {
-                // SMSPool/Grizzly may omit cost in the activation response; use                // the live provider quote selected immediately before purchase.
+                // SMSPool/Grizzly may omit cost in the activation response; use
+                // the live provider quote selected immediately before purchase.
                 $actualCostUsd = (float) $activeWholesalePrice;
             }
             if ($actualCostUsd <= 0 && $server === 'server4') {
@@ -1340,7 +1348,8 @@ class VirtualNumberController extends Controller
                             'product' => $serviceName,
                             'cost' => $finalUserCostUsd,
                             'provider_cost' => $actualCostUsd,
-                            'status' => $phoneNumber ? 'pending' : 'unresolved',                            'expires_at' => now()->addSeconds((int) ($expiresInSeconds ?? 1200)),
+                            'status' => $phoneNumber ? 'pending' : 'unresolved',
+                            'expires_at' => now()->addSeconds((int) ($expiresInSeconds ?? 1200)),
                             'cancel_available_at' => $server === 'server2' ? ($buyResponse['cancel_available_at'] ?? null) : null,
                             'sms_text' => null,
                         ]);
@@ -1489,7 +1498,8 @@ class VirtualNumberController extends Controller
                             'order_id' => $order->id,
                             'activation_id' => $order->daisy_extra_activation_id,
                         ]);
-                    } else {                        Log::warning('DaisySMS extra activation reports SMS but returned no code.', [
+                    } else {
+                        Log::warning('DaisySMS extra activation reports SMS but returned no code.', [
                             'order_id' => $order->id,
                             'activation_id' => $order->daisy_extra_activation_id,
                             'response_keys' => array_keys($extraCheck),
@@ -1638,7 +1648,8 @@ class VirtualNumberController extends Controller
                     return response()->json(['error' => 'An SMS has already been received by this number. It cannot be canceled or refunded.'], 409);
                 }
                 if ($status !== 1) {
-                    return response()->json(['error' => 'The provider could not confirm that this number is still waiting for an SMS. Cancellation is blocked to protect your wallet. Please retry shortly.'], 409);                }
+                    return response()->json(['error' => 'The provider could not confirm that this number is still waiting for an SMS. Cancellation is blocked to protect your wallet. Please retry shortly.'], 409);
+                }
                 $provider->cancelOrder($order->api_order_id);
                 $this->refundOrder($order);
             }
@@ -1787,7 +1798,8 @@ class VirtualNumberController extends Controller
                     VirtualNumberOrder::whereKey($order->id)->update([
                         'daisy_extra_activation_status' => 'unknown',
                     ]);
-                    Log::critical('DaisySMS accepted extra activation but local persistence failed.', [                        'order_id' => $order->id,
+                    Log::critical('DaisySMS accepted extra activation but local persistence failed.', [
+                        'order_id' => $order->id,
                         'provider_activation_id' => $extra['activation_id'] ?? null,
                         'error' => $persistError->getMessage(),
                     ]);
@@ -1936,7 +1948,8 @@ class VirtualNumberController extends Controller
                 }
             }
 
-            if ($cheapestPrice === null) {                return response()->json([
+            if ($cheapestPrice === null) {
+                return response()->json([
                     'success' => false,
                     'message' => 'Service currently out of stock or unavailable for this country on ' . ($server === 'server2' ? 'Server 2' : ($server === 'server3' ? 'Server 3' : ($server === 'server4' ? 'Server 4' : 'Server 1'))) . '.'
                 ], 404);
@@ -2085,7 +2098,8 @@ class VirtualNumberController extends Controller
                 'success' => false,
                 'message' => 'Unable to fetch real-time quote. Please try again shortly or select Server 2.'
             ], 500);
-        }    }
+        }
+    }
 
     /**
      * Helper to get and cache prices for a specific country and server.
