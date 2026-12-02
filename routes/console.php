@@ -32,6 +32,13 @@ Schedule::command('smspool:update-prices')->everyFiveMinutes()->withoutOverlappi
 // Schedule Fadded Log Marketplace automatic sync and price/stock updates every 30 minutes
 Schedule::command('fadded:sync')->everyThirtyMinutes()->withoutOverlapping();
 
+// Refresh Rakib Socials Logs Marketplace categories, prices, and stock every 20 seconds.
+// The scheduler's overlap lock prevents a new sync while the previous sync is still running.
+Schedule::command('rakibsocials:sync')
+    ->everyTwentySeconds()
+    ->withoutOverlapping()
+    ->when(fn () => app(\App\Services\RakibSocialsApi::class)->isConfigured());
+
 // Schedule AI Tools product synchronization every 10 seconds
 Schedule::command('ai-tools:sync-products --force')->everyTenSeconds()->withoutOverlapping();
 
