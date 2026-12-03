@@ -53,6 +53,68 @@
         color: #ffffff;
     }
 
+    /* Compact swipeable HOT PICKS carousel */
+    .hot-picks-track {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        gap: 12px;
+        padding: 2px 2px 12px;
+        scroll-snap-type: x mandatory;
+        scroll-padding-inline: 2px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+        scrollbar-color: var(--border-color, #cbd5e1) transparent;
+    }
+    .hot-picks-track > .col {
+        flex: 0 0 86%;
+        width: 86%;
+        max-width: 86%;
+        scroll-snap-align: start;
+    }
+    .hot-picks-track .log-card {
+        height: 100%;
+    }
+    @media (min-width: 576px) {
+        .hot-picks-track > .col {
+            flex-basis: 46%;
+            width: 46%;
+            max-width: 46%;
+        }
+    }
+    @media (min-width: 992px) {
+        .hot-picks-track > .col {
+            flex-basis: 32%;
+            width: 32%;
+            max-width: 32%;
+        }
+    }
+    @media (max-width: 575.98px) {
+        .hot-picks-section {
+            margin-bottom: 1.5rem !important;
+        }
+        .hot-picks-section .hot-picks-heading {
+            margin-bottom: 0.65rem !important;
+        }
+        .hot-picks-track {
+            gap: 10px;
+            padding-bottom: 8px;
+        }
+        .hot-picks-track .log-card {
+            padding: 12px !important;
+        }
+    }
+    .explore-products-banner {
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 16px;
+        background: var(--bg-surface, #ffffff);
+    }
+    [data-theme="dark"] .explore-products-banner {
+        background: #1e293b;
+        border-color: #334155;
+    }
+
     /* Category Cards Grid */
     .category-card {
         background: var(--bg-surface, #ffffff);
@@ -520,8 +582,8 @@
         </section>
 
         <!-- 3. HOT PICKS 🔥 Section (Only Admin-Selected Products, Below Category Bar) -->
-        <section class="hot-picks-section mb-5">
-            <div class="d-flex align-items-center justify-content-between mb-3">
+        <section class="hot-picks-section mb-4">
+            <div class="d-flex align-items-center justify-content-between hot-picks-heading mb-2">
                 <div class="d-flex align-items-center gap-2">
                     <span class="badge bg-danger rounded-pill px-2.5 py-1 text-white fw-bold shadow-xs">
                         <i class="fa-solid fa-fire-flame-curved"></i> FEATURED
@@ -532,28 +594,38 @@
                 </div>
                 @if($hotProducts->isNotEmpty())
                     <span class="text-muted small d-none d-sm-inline">
-                        {{ $hotProducts->count() }} {{ \Illuminate\Support\Str::plural('item', $hotProducts->count()) }} handpicked by team
+                        Swipe to explore · {{ $hotProducts->count() }} {{ \Illuminate\Support\Str::plural('item', $hotProducts->count()) }}
                     </span>
                 @endif
             </div>
 
             @if($hotProducts->isNotEmpty())
-                <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3">
+                <div class="hot-picks-track" aria-label="Featured products. Swipe horizontally to explore">
                     @foreach($hotProducts as $hotProd)
                         @include('logs.partials.product_card', ['product' => $hotProd, 'isHotCard' => true])
                     @endforeach
                 </div>
             @else
-                <div class="p-4 text-center rounded-4 border border-dashed text-muted bg-light-subtle">
-                    <i class="fa-solid fa-fire text-secondary opacity-40 fa-lg mb-1.5 d-block"></i>
-                    <span class="small fw-semibold d-block">No products currently featured in HOT PICKS.</span>
-                    <span class="small text-muted">Browse our full catalogue by category below.</span>
+                <div class="p-3 text-center rounded-4 border border-dashed text-muted bg-light-subtle">
+                    <i class="fa-solid fa-fire text-secondary opacity-40 fa-lg me-1"></i>
+                    <span class="small fw-semibold">No products currently featured in HOT PICKS.</span>
                 </div>
             @endif
         </section>
 
+        <!-- Explore more products -->
+        <section class="explore-products-banner p-3 p-md-4 mb-4 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
+            <div>
+                <h6 class="fw-bold mb-1">Explore Our Other Products</h6>
+                <p class="text-muted small mb-0">Discover more products and services in our marketplace.</p>
+            </div>
+            <a href="#regular-catalogue" class="btn btn-primary-custom rounded-pill px-4 py-2 fw-semibold text-nowrap">
+                <i class="fa-solid fa-compass me-1"></i> Explore Products
+            </a>
+        </section>
+
         <!-- 4. Regular Product Catalogue and 5. Pagination Controls -->
-        <section class="regular-catalogue-wrapper position-relative mb-4">
+        <section id="regular-catalogue" class="regular-catalogue-wrapper position-relative mb-4">
             <div id="marketplace-catalogue-container">
                 @include('logs.partials.catalogue_section', [
                     'products' => $products,
