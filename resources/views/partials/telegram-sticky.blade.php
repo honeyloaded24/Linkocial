@@ -39,6 +39,19 @@
         100% { transform: scale(1.6); opacity: 0; }
     }
 
+    @media (max-width: 767.98px) {
+        .tg-sticky-btn {
+            right: 18px;
+            bottom: 80px;
+        }
+        .tg-popup-card {
+            right: 16px;
+            bottom: 150px;
+            width: min(330px, calc(100vw - 32px));
+            box-sizing: border-box;
+        }
+    }
+
     .tg-popup-card {
         position: fixed;
         bottom: 95px;
