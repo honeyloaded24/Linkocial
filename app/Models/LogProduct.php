@@ -168,6 +168,27 @@ class LogProduct extends Model
     }
 
     /**
+     * Render the marketplace-wide default instructions with safe, clickable URLs.
+     */
+    public function renderGlobalInstructionsHtml(): string
+    {
+        $instructions = (string) \\App\\Models\\Setting::get('global_log_product_instructions', '');
+        if (trim($instructions) === '') {
+            return '';
+        }
+
+        $escaped = e($instructions);
+        $pattern = '/(?i)\\b((?:https?:\\/\\/|www\\.)[^\\s<>"\\'\\)]+)/';
+        $linked = preg_replace_callback($pattern, function ($matches) {
+            $url = $matches[1];
+            $href = str_starts_with(strtolower($url), 'http') ? $url : 'https://' . $url;
+            return '<a href="' . e($href) . '" target="_blank" rel="noopener noreferrer" class="text-primary text-decoration-underline fw-bold">' . e($url) . '</a>';
+        }, $escaped);
+
+        return nl2br($linked);
+    }
+
+    /**
      * Render compact description for card list view with clickable links
      */
     public function renderCardDescriptionHtml(): string
