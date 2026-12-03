@@ -177,8 +177,9 @@ class LogProduct extends Model
             return '';
         }
 
+        // Escape administrator-provided text before linking URLs to prevent HTML injection.
         $escaped = e($instructions);
-        $pattern = '/(?i)\\b((?:https?:\\/\\/|www\\.)[^\\s<>"\\'\\)]+)/';
+        $pattern = '/(?i)\b((?:https?:\/\/|www\.)[^\s<>"\'\)]+)/';
         $linked = preg_replace_callback($pattern, function ($matches) {
             $url = $matches[1];
             $href = str_starts_with(strtolower($url), 'http') ? $url : 'https://' . $url;
