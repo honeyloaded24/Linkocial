@@ -89,6 +89,19 @@ class LogMarketplaceController extends Controller
             $query->where('name', 'like', '%' . $request->search . '%');
         }
 
+        // Admin-pinned products are ordered first, before the existing catalogue rules.
+        // The list is capped and normalized so only valid integer IDs enter the bound SQL.
+        $priorityProductIds = json_decode(Setting::get('marketplace_priority_products', '[]'), true) ?: [];
+        $priorityProductIds = array_slice(array_values(array_unique(array_filter(array_map('intval', (array) $priorityProductIds)))), 0, 10);
+
+        if (!empty($priorityProductIds)) {
+            $cases = [];
+            foreach ($priorityProductIds as $position => $priorityId) {
+                $cases[] = 'WHEN id = ? THEN ' . (int) $position;
+            }
+            $query->orderByRaw('CASE ' . implode(' ', $cases) . ' ELSE ' . count($priorityProductIds) . ' END', $priorityProductIds);
+        }
+
         // Regular catalogue pagination (16 items per page)
         $products = $query
             ->orderByRaw("CASE WHEN type = 'local' THEN 0 ELSE 1 END ASC")
