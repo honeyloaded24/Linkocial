@@ -32,6 +32,7 @@
 <div class="container-fluid hq-log-catalogue">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h4 class="fw-bold mb-0">Logs Marketplace Products</h4>
+        <div class="small text-muted mt-1">Use the <i class="fa-solid fa-thumbtack text-primary"></i> pin on any product to move it to the beginning of the public catalogue (up to 10 products).</div>
         <div class="d-flex gap-2 flex-wrap">
             <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#manageHotPicksModal">
                 <i class="fa-solid fa-fire text-danger me-1"></i> Manage HOT PICKS
@@ -212,6 +213,12 @@
                         </td>
                         <td class="text-end">
                             <div class="d-flex justify-content-end gap-1">
+                                <form action="{{ route('hq.logs.priority.toggle', $product->id) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm {{ in_array($product->id, $priorityProductIds ?? []) ? 'btn-primary text-white' : 'btn-outline-primary' }}" title="{{ in_array($product->id, $priorityProductIds ?? []) ? 'Remove from first-page priority' : 'Pin to first page' }}">
+                                        <i class="fa-solid fa-thumbtack"></i>
+                                    </button>
+                                </form>
                                 <form action="{{ route('hq.logs.hot-picks.toggle', $product->id) }}" method="POST" class="d-inline">
                                     @csrf
                                     <button type="submit" class="btn btn-sm {{ in_array($product->id, $hotPickIds) ? 'btn-danger text-white' : 'btn-outline-danger' }}" title="{{ in_array($product->id, $hotPickIds) ? 'Remove from HOT PICKS' : 'Add to HOT PICKS' }}">
