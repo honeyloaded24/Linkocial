@@ -57,9 +57,10 @@ class AdminLogMarketplaceController extends Controller
         ];
 
         $hotPickIds = json_decode(Setting::get('marketplace_hot_picks', '[]'), true) ?: [];
+        $priorityProductIds = json_decode(Setting::get('marketplace_priority_products', '[]'), true) ?: [];
         $allActiveProducts = LogProduct::where('is_active', true)->orderBy('name')->get();
 
-        return view('hq.logs.index', compact('products', 'categories', 'counts', 'hotPickIds', 'allActiveProducts'));
+        return view('hq.logs.index', compact('products', 'categories', 'counts', 'hotPickIds', 'priorityProductIds', 'allActiveProducts'));
     }
 
     public function sync(Request $request)
@@ -112,6 +113,36 @@ class AdminLogMarketplaceController extends Controller
         $product->save();
 
         return back()->with('success', 'Product status updated.');
+    }
+
+    /**
+     * Pin/unpin a product so it appears at the beginning of the public catalogue.
+     * The ordered list is stored in one setting; no product or order rows are modified.
+     */
+    public function togglePriorityProduct(Request $request, $id)
+    {
+        $product = LogProduct::findOrFail($id);
+        $id = (int) $product->id;
+        $priorityIds = json_decode(Setting::get('marketplace_priority_products', '[]'), true) ?: [];
+        $priorityIds = array_values(array_unique(array_filter(array_map('intval', (array) $priorityIds))));
+
+        if (in_array($id, $priorityIds, true)) {
+            $priorityIds = array_values(array_filter($priorityIds, fn ($value) => $value !== $id));
+            $message = "Removed '{$product->name}' from priority products.";
+        } else {
+            if (count($priorityIds) >= 10) {
+                return back()->with('error', 'You can pin up to 10 priority products. Remove one before adding another.');
+            }
+            if (!$product->is_active) {
+                return back()->with('error', 'Enable this product before pinning it to the first page.');
+            }
+            $priorityIds[] = $id;
+            $message = "Pinned '{$product->name}' to the top of the marketplace catalogue.";
+        }
+
+        Setting::set('marketplace_priority_products', json_encode($priorityIds));
+
+        return back()->with('success', $message);
     }
 
     public function orders(Request $request)
