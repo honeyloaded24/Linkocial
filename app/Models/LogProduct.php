@@ -172,7 +172,7 @@ class LogProduct extends Model
      */
     public function renderGlobalInstructionsHtml(): string
     {
-        $instructions = (string) \\App\\Models\\Setting::get('global_log_product_instructions', '');
+        $instructions = (string) \App\Models\Setting::get('global_log_product_instructions', '');
         if (trim($instructions) === '') {
             return '';
         }
