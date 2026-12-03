@@ -311,6 +311,13 @@
                         <div class="form-text small">Determines how customer selling prices in NGN are presented.</div>
                     </div>
 
+                    <!-- Global Product Instructions -->
+                    <div class="mb-4 p-3 rounded-4 border bg-light">
+                        <label for="globalProductInstructions" class="form-label fw-bold small text-muted text-uppercase">Global Product Instructions / Default Description</label>
+                        <textarea id="globalProductInstructions" name="global_product_instructions" rows="5" maxlength="10000" class="form-control" placeholder="Enter default instructions for every marketplace product. URLs are supported and will be clickable.">{{ old('global_product_instructions', $globalProductInstructions ?? '') }}</textarea>
+                        <div class="form-text">Automatically displayed on every product detail page, underneath its own description. Links such as https://example.com are clickable. Leave empty to disable global instructions.</div>
+                    </div>
+
                     <!-- Protection Notice -->
                     <div class="alert alert-info bg-warning bg-opacity-10 border-0 rounded-4 p-3 mb-4 small text-main">
                         <div class="d-flex gap-2">
