@@ -577,6 +577,8 @@ class AdminLogMarketplaceController extends Controller
     {
         $settings = $pricingService->getPricingSettings(\App\Services\ProductPricingService::PRODUCT_LOGS);
 
+        $globalProductInstructions = Setting::get('global_log_product_instructions', '');
+
         $counts = [
             'all'   => LogProduct::count(),
             'local' => LogProduct::where('type', 'local')->count(),
@@ -585,7 +587,8 @@ class AdminLogMarketplaceController extends Controller
 
         return view('hq.logs.pricing', compact(
             'settings',
-            'counts'
+            'counts',
+            'globalProductInstructions'
         ));
     }
 
@@ -603,6 +606,7 @@ class AdminLogMarketplaceController extends Controller
             'min_selling_price'  => 'nullable|numeric|min:0',
             'min_profit'         => 'nullable|numeric|min:0',
             'rounding_rule'      => 'required|string|in:2_decimal,whole_naira,nearest_10',
+            'global_product_instructions' => 'nullable|string|max:10000',
         ]);
 
         $pricingService->updatePricingSettings(
