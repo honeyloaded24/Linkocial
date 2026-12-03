@@ -9,11 +9,11 @@
     <div class="log-card h-100 p-3 d-flex flex-column justify-content-between position-relative {{ $isHot ? 'border-hot-pick' : '' }}">
         <div>
             <!-- Top Meta: Category & Badges -->
-            <div class="d-flex align-items-center justify-content-between gap-1 mb-2">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-1 mb-2">
                 <span class="badge bg-light text-muted border text-truncate" style="font-size: 0.68rem; max-width: 140px;">
                     {{ $product->category->name ?? 'General' }}
                 </span>
-                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                <div class="d-flex align-items-center flex-wrap gap-1 flex-shrink-0">
                     @if($isHot)
                         <span class="badge bg-danger bg-opacity-10 text-danger border border-danger px-2 py-0.5 rounded-pill fw-bold" style="font-size: 0.68rem;">
                             <i class="fa-solid fa-fire text-danger me-0.5"></i> HOT PICK
@@ -45,7 +45,7 @@
         </div>
 
         <!-- Bottom: Price and Buy Action -->
-        <div class="pt-2 border-top d-flex align-items-center justify-content-between gap-2 mt-auto">
+        <div class="pt-2 border-top d-flex flex-column align-items-stretch gap-2 mt-auto">
             <div class="min-w-0">
                 <div class="text-muted text-uppercase" style="font-size: 0.65rem; font-weight: 600; letter-spacing: 0.5px;">Price</div>
                 @if($isPriceValid)
@@ -59,14 +59,14 @@
                 @endif
             </div>
 
-            <div class="flex-shrink-0">
+            <div class="flex-shrink-0 w-100">
                 @if($product->in_stock > 0 && $isPriceValid)
-                    <a href="{{ $productUrl }}" class="btn btn-sm btn-primary-custom px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5 shadow-sm text-nowrap" title="Buy {{ $product->name }}">
+                    <a href="{{ $productUrl }}" class="btn btn-sm btn-primary-custom w-100 px-2 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center gap-1.5 shadow-sm text-nowrap" title="Buy {{ $product->name }}">
                         <i class="fa-solid fa-bag-shopping"></i>
                         <span>Buy</span>
                     </a>
                 @else
-                    <button class="btn btn-sm btn-light border px-3 py-1.5 rounded-pill text-muted fw-semibold text-nowrap" disabled title="{{ !$isPriceValid ? 'Price currently unavailable' : 'Out of stock' }}">
+                    <button class="btn btn-sm btn-light border w-100 px-2 py-1.5 rounded-pill text-muted fw-semibold text-nowrap" disabled title="{{ !$isPriceValid ? 'Price currently unavailable' : 'Out of stock' }}">
                         <i class="fa-solid fa-ban me-1"></i> Sold Out
                     </button>
                 @endif
