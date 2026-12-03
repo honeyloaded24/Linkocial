@@ -125,8 +125,8 @@
         color: #86efac !important;
     }
     @media (max-width: 480px) {
-        .wa-sticky-btn { right: 18px; bottom: 100px; }
-        .wa-popup-card { right: 16px; bottom: 170px; }
+        .wa-sticky-btn { right: 18px; bottom: 155px; }
+        .wa-popup-card { right: 16px; bottom: 225px; }
     }
 </style>
 
