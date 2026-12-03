@@ -609,6 +609,8 @@ class AdminLogMarketplaceController extends Controller
             'global_product_instructions' => 'nullable|string|max:10000',
         ]);
 
+        Setting::set('global_log_product_instructions', trim((string) $request->input('global_product_instructions', '')));
+
         $pricingService->updatePricingSettings(
             \App\Services\ProductPricingService::PRODUCT_LOGS,
             $request->all(),
