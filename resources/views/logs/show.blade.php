@@ -131,6 +131,18 @@
                     </div>
                 </div>
 
+                @php($globalInstructionsHtml = $product->renderGlobalInstructionsHtml())
+                @if($globalInstructionsHtml !== '')
+                    <div class="log-show-card overflow-hidden mb-4">
+                        <div class="log-show-header d-flex align-items-center justify-content-between">
+                            <span class="fw-bold" style="font-size: 0.9rem; color: var(--text-main, #0f172a);">
+                                <i class="fa-solid fa-circle-info me-2 text-primary"></i> Important Marketplace Instructions
+                            </span>
+                        </div>
+                        <div class="p-4 log-desc-body">{!! $globalInstructionsHtml !!}</div>
+                    </div>
+                @endif
+
                 <!-- Warranty & Delivery Guarantee Banner -->
                 <div class="p-3.5 px-4 rounded-3 d-flex align-items-center gap-3 mb-4" style="background: rgba(16, 185, 129, 0.08); border: 1.5px solid rgba(16, 185, 129, 0.25);">
                     <i class="fa-solid fa-shield-check text-success fs-3 flex-shrink-0"></i>
