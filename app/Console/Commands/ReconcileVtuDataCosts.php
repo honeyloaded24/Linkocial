@@ -89,7 +89,7 @@ class ReconcileVtuDataCosts extends Command
             // phone + network + plan + close transaction time must identify
             // exactly one completed, not-yet-reconciled Linkocial Data order.
             if (!$order) {
-                $phone = preg_replace('/\\D+/', '', (string) ($record['mobile_number'] ?? ''));
+                $phone = preg_replace('/\D+/', '', (string) ($record['mobile_number'] ?? ''));
                 $network = $record['network'] ?? null;
                 $plan = $record['plan'] ?? null;
                 $createdAt = $record['create_date'] ?? null;
@@ -101,7 +101,7 @@ class ReconcileVtuDataCosts extends Command
 
                 try {
                     $providerCreatedAt = Carbon::parse($createdAt);
-                } catch (\\Throwable $e) {
+                } catch (\Throwable $e) {
                     $skipped++;
                     continue;
                 }
@@ -111,7 +111,7 @@ class ReconcileVtuDataCosts extends Command
                         return false;
                     }
 
-                    $orderPhone = preg_replace('/\\D+/', '', (string) $candidate->phone_or_meter);
+                    $orderPhone = preg_replace('/\D+/', '', (string) $candidate->phone_or_meter);
                     if ($orderPhone !== $phone
                         || (string) $candidate->network !== (string) $network
                         || (string) $candidate->plan_or_amount !== (string) $plan
