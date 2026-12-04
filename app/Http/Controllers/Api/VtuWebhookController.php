@@ -105,7 +105,7 @@ class VtuWebhookController extends Controller
                     ->where('type', 'debit')
                     ->where('transaction_type', $debitTransactionType)
                     ->whereRaw('ABS(amount - ?) < 0.0001', [$order->cost])
-                    ->where('description', 'like', '%' . addcslashes((string) $order->phone_or_meter, '%_\\\\') . '%')
+                    ->where('description', 'like', '%' . (string) $order->phone_or_meter . '%')
                     ->where('created_at', '<=', $order->created_at)
                     ->orderByDesc('created_at')
                     ->orderByDesc('id')
