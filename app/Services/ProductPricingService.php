@@ -287,10 +287,8 @@ class ProductPricingService
         } elseif ($productKey === self::PRODUCT_LOGS) {
             Setting::set('markup_logs_market', (string) $percentage);
         } elseif ($productKey === self::PRODUCT_VTU) {
+            // The VTU pricing panel controls Data plans only.
             Setting::set('markup_vtu_data', (string) $percentage);
-            Setting::set('markup_vtu_airtime', (string) $percentage);
-            Setting::set('markup_vtu_cable', (string) $percentage);
-            Setting::set('markup_vtu_electricity', (string) $percentage);
         } elseif ($productKey === self::PRODUCT_BOOST) {
             Setting::set('boost_fix_rate', (string) $fixRate);
             // Synchronize Momopanel provider model if present
