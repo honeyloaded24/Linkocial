@@ -7,6 +7,7 @@ use App\Services\GongozconceptApi;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class ReconcileVtuDataCosts extends Command
 {
@@ -36,10 +37,19 @@ class ReconcileVtuDataCosts extends Command
         $matched = 0;
         $unmatched = 0;
         $skipped = 0;
+        $reasons = [];
+        $reportRows = [];
+
+        $recordOutcome = function (string $providerId, string $outcome, string $reason, ?int $orderId = null) use (&$reasons, &$reportRows): void {
+            $key = $outcome . '.' . $reason;
+            $reasons[$key] = ($reasons[$key] ?? 0) + 1;
+            $reportRows[] = [$providerId, $outcome, $reason, $orderId ?? ''];
+        };
 
         foreach ($records as $record) {
             if (!is_array($record)) {
                 $skipped++;
+                $recordOutcome('', 'skipped', 'invalid_record');
                 continue;
             }
 
@@ -47,9 +57,19 @@ class ReconcileVtuDataCosts extends Command
             $providerStatus = strtolower(trim((string) ($record['Status'] ?? $record['status'] ?? '')));
             $planAmount = $record['plan_amount'] ?? null;
 
-            if ($providerId === null || !in_array($providerStatus, ['successful', 'success', 'completed'], true)
-                || !is_numeric($planAmount) || (float) $planAmount < 0) {
+            if ($providerId === null) {
                 $skipped++;
+                $recordOutcome('', 'skipped', 'missing_provider_id');
+                continue;
+            }
+            if (!in_array($providerStatus, ['successful', 'success', 'completed'], true)) {
+                $skipped++;
+                $recordOutcome((string) $providerId, 'skipped', 'provider_status_not_successful');
+                continue;
+            }
+            if (!is_numeric($planAmount) || (float) $planAmount < 0) {
+                $skipped++;
+                $recordOutcome((string) $providerId, 'skipped', 'invalid_provider_cost');
                 continue;
             }
 
@@ -59,6 +79,7 @@ class ReconcileVtuDataCosts extends Command
                 $balanceDebit = round((float) $record['balance_before'] - (float) $record['balance_after'], 2);
                 if (abs($balanceDebit - (float) $planAmount) > 0.02) {
                     $skipped++;
+                    $recordOutcome((string) $providerId, 'skipped', 'balance_movement_mismatch');
                     continue;
                 }
             }
@@ -80,6 +101,7 @@ class ReconcileVtuDataCosts extends Command
 
             if ($idMatches->count() > 1) {
                 $skipped++;
+                $recordOutcome($providerId, 'skipped', 'provider_id_matches_multiple_orders');
                 continue;
             }
 
@@ -96,6 +118,7 @@ class ReconcileVtuDataCosts extends Command
 
                 if ($phone === '' || $network === null || $plan === null || empty($createdAt)) {
                     $unmatched++;
+                    $recordOutcome($providerId, 'unmatched', 'missing_composite_match_fields');
                     continue;
                 }
 
@@ -103,6 +126,7 @@ class ReconcileVtuDataCosts extends Command
                     $providerCreatedAt = Carbon::parse($createdAt);
                 } catch (\Throwable $e) {
                     $skipped++;
+                    $recordOutcome($providerId, 'skipped', 'invalid_provider_timestamp');
                     continue;
                 }
 
@@ -125,8 +149,10 @@ class ReconcileVtuDataCosts extends Command
                 if ($fallbackMatches->count() !== 1) {
                     if ($fallbackMatches->count() > 1) {
                         $skipped++;
+                        $recordOutcome($providerId, 'skipped', 'ambiguous_composite_match');
                     } else {
                         $unmatched++;
+                        $recordOutcome($providerId, 'unmatched', 'no_composite_match');
                     }
                     continue;
                 }
@@ -137,12 +163,14 @@ class ReconcileVtuDataCosts extends Command
             if ($order->provider_cost_recorded_at !== null) {
                 // Idempotent: don't overwrite a previously reconciled cost.
                 $skipped++;
+                $recordOutcome($providerId, 'skipped', 'cost_already_recorded', (int) $order->id);
                 continue;
             }
 
             if ($order->provider_transaction_id !== null
                 && (string) $order->provider_transaction_id !== $providerId) {
                 $skipped++;
+                $recordOutcome($providerId, 'skipped', 'order_has_different_provider_id', (int) $order->id);
                 continue;
             }
 
@@ -152,6 +180,7 @@ class ReconcileVtuDataCosts extends Command
 
             if ($alreadyUsed) {
                 $skipped++;
+                $recordOutcome($providerId, 'skipped', 'provider_id_already_assigned', (int) $order->id);
                 continue;
             }
 
@@ -161,9 +190,34 @@ class ReconcileVtuDataCosts extends Command
             $order->save();
 
             $matched++;
+            $recordOutcome($providerId, 'matched', 'provider_cost_recorded', (int) $order->id);
         }
 
+        $reportPath = 'vtu-reconciliation/reconciliation-' . now()->format('Ymd-His') . '.csv';
+        $csv = fopen('php://temp', 'r+');
+        fputcsv($csv, ['provider_transaction_id', 'outcome', 'reason', 'linkocial_order_id']);
+        foreach ($reportRows as $row) {
+            fputcsv($csv, $row);
+        }
+        rewind($csv);
+        $reportContents = stream_get_contents($csv);
+        fclose($csv);
+        Storage::disk('local')->put($reportPath, $reportContents);
+
         $this->info("Gongoz Data reconciliation finished. Matched: {$matched}; unmatched: {$unmatched}; skipped: {$skipped}.");
+        $this->line('Reason breakdown:');
+        foreach ($reasons as $reason => $count) {
+            $this->line(" - {$reason}: {$count}");
+        }
+        $this->info('Private report saved to storage/app/private/' . $reportPath);
+        Log::info('Gongoz Data reconciliation completed.', [
+            'matched' => $matched,
+            'unmatched' => $unmatched,
+            'skipped' => $skipped,
+            'reason_counts' => $reasons,
+            'report_path' => $reportPath,
+        ]);
+
         return self::SUCCESS;
     }
 
