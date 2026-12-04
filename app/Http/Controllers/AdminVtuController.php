@@ -125,8 +125,6 @@ class AdminVtuController extends Controller
     public function updatePricing(Request $request, \App\Services\ProductPricingService $pricingService)
     {
         $request->validate([
-            'fix_rate'           => 'required|numeric|min:0.0001',
-            'currency'           => 'required|string|in:USD,NGN',
             'pricing_mode'       => 'required|string|in:percentage,fixed,combined,fixed_per_k',
             'percentage_markup'  => 'required|numeric|min:0|max:5000',
             'fixed_markup'       => 'required|numeric|min:0',
@@ -135,14 +133,24 @@ class AdminVtuController extends Controller
             'rounding_rule'      => 'required|string|in:2_decimal,whole_naira,nearest_10',
         ]);
 
+        // Preserve existing NGN metadata; FX is no longer configurable here.
+        $currentSettings = $pricingService->getPricingSettings(\App\Services\ProductPricingService::PRODUCT_VTU);
+        $pricingData = $request->only([
+            'pricing_mode', 'percentage_markup', 'fixed_markup',
+            'min_selling_price', 'min_profit', 'rounding_rule',
+        ]);
+        $pricingData['currency'] = $currentSettings->getCurrency();
+        $pricingData['fix_rate'] = $currentSettings->getFixRate();
+
         $pricingService->updatePricingSettings(
             \App\Services\ProductPricingService::PRODUCT_VTU,
-            $request->all(),
+            $pricingData,
             auth()->user()
         );
 
         return redirect()->route('hq.vtu.pricing')
-            ->with('success', 'Pricing & markup settings for VTU saved successfully.');
+            ->with('success', 'Data pricing and markup settings saved successfully.');
+    }
     }
 }
 
