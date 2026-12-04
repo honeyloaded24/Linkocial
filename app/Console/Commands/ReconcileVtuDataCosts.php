@@ -89,7 +89,7 @@ class ReconcileVtuDataCosts extends Command
             // phone + network + plan + close transaction time must identify
             // exactly one completed, not-yet-reconciled Linkocial Data order.
             if (!$order) {
-                $phone = preg_replace('/\D+/', '', (string) ($record['mobile_number'] ?? ''));
+                $phone = $this->normalizeNigerianPhone($record['mobile_number'] ?? '');
                 $network = $record['network'] ?? null;
                 $plan = $record['plan'] ?? null;
                 $createdAt = $record['create_date'] ?? null;
@@ -111,7 +111,7 @@ class ReconcileVtuDataCosts extends Command
                         return false;
                     }
 
-                    $orderPhone = preg_replace('/\D+/', '', (string) $candidate->phone_or_meter);
+                    $orderPhone = $this->normalizeNigerianPhone($candidate->phone_or_meter);
                     if ($orderPhone !== $phone
                         || (string) $candidate->network !== (string) $network
                         || (string) $candidate->plan_or_amount !== (string) $plan
@@ -165,6 +165,18 @@ class ReconcileVtuDataCosts extends Command
 
         $this->info("Gongoz Data reconciliation finished. Matched: {$matched}; unmatched: {$unmatched}; skipped: {$skipped}.");
         return self::SUCCESS;
+    }
+
+    private function normalizeNigerianPhone($value): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value);
+
+        // Gongoz history may return +234 format while Linkocial stores 0-prefixed numbers.
+        if (strlen($digits) === 13 && str_starts_with($digits, '234')) {
+            return '0' . substr($digits, 3);
+        }
+
+        return $digits;
     }
 
     private function extractRecords(array $response): ?array
