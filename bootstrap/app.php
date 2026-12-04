@@ -13,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([
         \App\Console\Commands\PollStaleAiToolOrders::class,
+        \App\Console\Commands\ReconcileVtuDataCosts::class,
     ])
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->redirectTo(
