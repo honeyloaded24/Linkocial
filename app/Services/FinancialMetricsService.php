@@ -812,14 +812,18 @@ class FinancialMetricsService
             'failed'    => (clone $baseQuery)->whereIn('status', ['failed', 'refunded'])->count(),
         ];
 
-        $revenue = round((float) (clone $baseQuery)->where('status', 'completed')->sum('cost'), 2);
-        $providerCost = null; // Unrecorded in existing schema
-        $profit = $revenue; // Tracked customer revenue; wholesale provider cost is unrecorded
+        $completedQuery = (clone $baseQuery)->where('status', 'completed');
+        $revenue = round((float) (clone $completedQuery)->sum('cost'), 2);
+
+        // The current VTU order schema does not persist wholesale provider cost.
+        // Never present customer revenue as profit when that cost is unknown.
+        $unreconciled = (clone $completedQuery)->count();
 
         return array_merge($counts, [
             'revenue'          => $revenue,
-            'provider_cost'    => $providerCost,
-            'profit'           => $profit,
+            'provider_cost'    => null,
+            'profit'           => null,
+            'unreconciled'     => $unreconciled,
             'cost_is_recorded' => false,
         ]);
     }
