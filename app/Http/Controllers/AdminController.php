@@ -174,6 +174,8 @@ class AdminController extends Controller
             'totalSpent',
             'totalCost',
             'totalProfit',
+            'profitAvailable',
+            'vtuMissingCostCount',
             'totalCommissionEarned',
             'totalCommissionWithdrawn',
             'pendingCommission',
