@@ -151,6 +151,5 @@ class AdminVtuController extends Controller
         return redirect()->route('hq.vtu.pricing')
             ->with('success', 'Data pricing and markup settings saved successfully.');
     }
-    }
 }
 
