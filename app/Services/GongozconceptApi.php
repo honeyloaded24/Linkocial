@@ -94,6 +94,15 @@ class GongozconceptApi
     }
 
     /**
+     * Retrieve provider data transaction history for cost reconciliation.
+     * The endpoint is read-only; callers must validate and match returned records.
+     */
+    public function getAllDataTransactions()
+    {
+        return $this->request('get', 'data/');
+    }
+
+    /**
      * Buy Data
      * 
      * @param int $network Network ID
