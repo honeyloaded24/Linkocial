@@ -812,19 +812,37 @@ class FinancialMetricsService
             'failed'    => (clone $baseQuery)->whereIn('status', ['failed', 'refunded'])->count(),
         ];
 
-        $completedQuery = (clone $baseQuery)->where('status', 'completed');
-        $revenue = round((float) (clone $completedQuery)->sum('cost'), 2);
+        $completed = (clone $baseQuery)->where('status', 'completed');
+        $revenue = round((float) (clone $completed)->sum('cost'), 2);
 
-        // The current VTU order schema does not persist wholesale provider cost.
-        // Never present customer revenue as profit when that cost is unknown.
-        $unreconciled = (clone $completedQuery)->count();
+        // Gongoz's supplied transaction-history endpoint exposes costs for Data only.
+        $dataCompleted = (clone $completed)->where('service_type', 'data');
+        $dataRevenue = round((float) (clone $dataCompleted)->sum('cost'), 2);
+        $dataProviderCost = round((float) (clone $dataCompleted)->whereNotNull('provider_cost')->sum('provider_cost'), 2);
+        $unreconciledData = (clone $dataCompleted)->whereNull('provider_cost')->count();
+        $completedNonData = (clone $completed)->where(function ($query) {
+            $query->whereNull('service_type')->orWhere('service_type', '!=', 'data');
+        })->count();
+
+        $dataProfit = $unreconciledData === 0
+            ? round($dataRevenue - $dataProviderCost, 2)
+            : null;
+
+        // Total VTU profit is only authoritative when every completed service has a recorded cost.
+        $unreconciled = $unreconciledData + $completedNonData;
+        $profit = $unreconciled === 0 ? $dataProfit : null;
 
         return array_merge($counts, [
-            'revenue'          => $revenue,
-            'provider_cost'    => null,
-            'profit'           => null,
-            'unreconciled'     => $unreconciled,
-            'cost_is_recorded' => false,
+            'revenue'                => $revenue,
+            'provider_cost'          => $dataProviderCost,
+            'profit'                 => $profit,
+            'data_revenue'           => $dataRevenue,
+            'data_provider_cost'     => $dataProviderCost,
+            'data_profit'            => $dataProfit,
+            'unreconciled'           => $unreconciled,
+            'unreconciled_data'      => $unreconciledData,
+            'unreconciled_non_data'  => $completedNonData,
+            'cost_is_recorded'       => $unreconciled === 0,
         ]);
     }
 
