@@ -315,6 +315,16 @@ class VtuController extends Controller
             ]);
         }
 
+        try {
+            // Reject unknown DisCos before contacting the provider.
+            $this->vtuApi->resolveDiscoDetails($request->disco);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please select a valid electricity distribution company.'
+            ], 422);
+        }
+
         $response = $this->vtuApi->validateMeter($cleanMeter, $request->disco, $request->meter_type);
 
         $name = $response['extracted_name'] ?? \App\Services\GongozconceptApi::extractCustomerName($response);
@@ -352,6 +362,13 @@ class VtuController extends Controller
             'amount' => 'required|numeric|min:500',
             'phone' => 'required|string',
         ]);
+
+        // Validate the selected DisCo before any wallet debit or order creation.
+        try {
+            $this->vtuApi->resolveDiscoDetails($request->disco);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withInput()->with('error', 'Please select a valid electricity distribution company.');
+        }
 
         $user = Auth::user();
         $baseAmountNgn = (float) $request->amount;
