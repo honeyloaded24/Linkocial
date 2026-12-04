@@ -13,7 +13,7 @@
             <div>
                 <h4 class="fw-bold mb-0">VTU Pricing & Markup Settings</h4>
                 <p class="text-muted small mb-0">
-                    Manage automated wholesale price conversion, configurable profit markups, and rounding policies for VTU airtime, data, and utilities.
+                    Manage selling-price markups and rounding for Data plans only.
                 </p>
             </div>
         </div>
@@ -50,20 +50,7 @@
 
     <!-- Key Metrics & Status Bar -->
     <div class="row g-3 mb-4">
-        <!-- Metric 1: Active Fix Rate -->
-        <div class="col-md-3">
-            <div class="premium-card p-3 shadow-sm h-100 border-start border-4 border-success">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="small text-muted text-uppercase fw-bold">Active Fix Rate</span>
-                    <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-2">VTU Isolated</span>
-                </div>
-                <div class="fs-4 fw-bold text-success font-monospace" id="metricFixRateDisplay">
-                    $1 = ₦{{ number_format($settings->getFixRate(), 2) }}
-                </div>
-                <small class="text-muted d-block mt-1">Configured for foreign provider conversion</small>
-            </div>
-        </div>
-
+        <!-- Metric 2: Active Data Markup -->
         <!-- Metric 2: Active Markup -->
         <div class="col-md-3">
             <div class="premium-card p-3 shadow-sm h-100 border-start border-4 border-primary">
@@ -78,19 +65,6 @@
                     @endif
                 </div>
                 <small class="text-muted d-block mt-1 text-capitalize">{{ str_replace('_', ' ', $settings->getPricingMode()) }} Mode</small>
-            </div>
-        </div>
-
-        <!-- Metric 3: Provider Currency & Mode -->
-        <div class="col-md-3">
-            <div class="premium-card p-3 shadow-sm h-100 border-start border-4 border-info">
-                <span class="small text-muted text-uppercase fw-bold d-block mb-1">Source Currency</span>
-                <div class="fs-4 fw-bold text-info font-monospace">
-                    {{ $settings->getCurrency() }} ({{ $settings->getCurrency() === 'USD' ? '$' : '₦' }})
-                </div>
-                <small class="text-muted d-block mt-1">
-                    {{ $settings->getCurrency() === 'NGN' ? 'Native NGN (1:1 Direct Base)' : 'Converted via Active Fix Rate' }}
-                </small>
             </div>
         </div>
 
@@ -118,8 +92,8 @@
                             <i class="fa-solid fa-bolt fs-5"></i>
                         </div>
                         <div>
-                            <h5 class="fw-bold mb-0">VTU Pricing Rules</h5>
-                            <small class="text-muted">Configure currency conversion, profit markups, and rounding policies</small>
+                            <h5 class="fw-bold mb-0">Data Pricing Rules</h5>
+                            <small class="text-muted">Configure Data plan markups and rounding policies</small>
                         </div>
                     </div>
                     <span class="badge bg-success bg-opacity-10 text-success px-3 py-2 rounded-pill font-monospace" style="font-size: 0.8rem;">
@@ -130,50 +104,15 @@
                 <form action="{{ route('hq.vtu.pricing.update') }}" method="POST" id="pricingConfigForm">
                     @csrf
 
-                    <!-- Field 1: Active Fix Rate (FX Rate) -->
+                    <!-- Pricing Mode -->
                     <div class="mb-3">
-                        <label class="form-label fw-bold small text-muted text-uppercase">Active Fix Rate (1 USD in NGN) <span class="text-danger">*</span></label>
-                        <div class="input-group input-group-lg shadow-sm rounded-3">
-                            <span class="input-group-text bg-light border-secondary text-muted fw-bold">$1 USD =</span>
-                            <span class="input-group-text bg-light border-secondary text-success fw-bold">₦</span>
-                            <input type="number" 
-                                   step="any" 
-                                   min="0.0001" 
-                                   id="fixRateInput" 
-                                   name="fix_rate" 
-                                   class="form-control form-control-lg border-secondary fw-bold text-success font-monospace" 
-                                   value="{{ old('fix_rate', $settings->getFixRate()) }}" 
-                                   required>
-                        </div>
-                        <div class="form-text small">Used for converting provider foreign currency amounts into Nigerian Naira (NGN).</div>
-                    </div>
-
-                    <!-- Row 2: Provider Currency & Pricing Mode -->
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted text-uppercase">Provider Currency <span class="text-danger">*</span></label>
-                            <select name="currency" id="currencySelect" class="form-select form-select-lg" required>
-                                <option value="NGN" {{ old('currency', $settings->getCurrency()) === 'NGN' ? 'selected' : '' }}>NGN (₦ - Nigerian Naira)</option>
-                                <option value="USD" {{ old('currency', $settings->getCurrency()) === 'USD' ? 'selected' : '' }}>USD ($ - US Dollar)</option>
-                            </select>
-                            <div class="form-text small">Gongozconcept rates are natively denominated in NGN.</div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted text-uppercase">Pricing Mode <span class="text-danger">*</span></label>
-                            <select name="pricing_mode" id="pricingModeSelect" class="form-select form-select-lg" required>
-                                <option value="percentage" {{ old('pricing_mode', $settings->getPricingMode()) === 'percentage' ? 'selected' : '' }}>
-                                    Percentage Markup (Recommended)
-                                </option>
-                                <option value="fixed" {{ old('pricing_mode', $settings->getPricingMode()) === 'fixed' ? 'selected' : '' }}>
-                                    Fixed Markup (₦ Flat Fee)
-                                </option>
-                                <option value="combined" {{ old('pricing_mode', $settings->getPricingMode()) === 'combined' ? 'selected' : '' }}>
-                                    Combined (Percentage + Fixed Flat)
-                                </option>
-                            </select>
-                            <div class="form-text small">Select the calculation strategy applied to VTU base costs.</div>
-                        </div>
+                        <label class="form-label fw-bold small text-muted text-uppercase">Pricing Mode <span class="text-danger">*</span></label>
+                        <select name="pricing_mode" id="pricingModeSelect" class="form-select form-select-lg" required>
+                            <option value="percentage" {{ old('pricing_mode', $settings->getPricingMode()) === 'percentage' ? 'selected' : '' }}>Percentage Markup</option>
+                            <option value="fixed" {{ old('pricing_mode', $settings->getPricingMode()) === 'fixed' ? 'selected' : '' }}>Fixed Markup (₦ Flat Fee)</option>
+                            <option value="combined" {{ old('pricing_mode', $settings->getPricingMode()) === 'combined' ? 'selected' : '' }}>Combined (Percentage + Fixed)</option>
+                        </select>
+                        <div class="form-text small">This pricing rule applies to Data plans only.</div>
                     </div>
 
                     <!-- Row 3: Markup Inputs -->
@@ -211,7 +150,7 @@
                                        value="{{ old('fixed_markup', $settings->getFixedMarkup()) }}" 
                                        required>
                             </div>
-                            <div class="form-text small">Flat Naira fee added per VTU transaction (e.g. <code>₦50</code>).</div>
+                            <div class="form-text small">Flat Naira fee added per Data plan (e.g. <code>₦50</code>).</div>
                         </div>
                     </div>
 
@@ -230,7 +169,7 @@
                                        placeholder="Optional (e.g. 100)" 
                                        value="{{ old('min_selling_price', $settings->getMinSellingPrice()) }}">
                             </div>
-                            <div class="form-text small">Absolute price floor for any VTU product.</div>
+                            <div class="form-text small">Minimum selling price for Data plans.</div>
                         </div>
 
                         <div class="col-md-6">
@@ -264,7 +203,7 @@
                                 Round Up to Nearest ₦10 (e.g. ₦1,060.00) — Commercial Standard
                             </option>
                         </select>
-                        <div class="form-text small">Determines how customer selling prices in NGN are presented.</div>
+                        <div class="form-text small">Determines how Data plan selling prices in NGN are rounded.</div>
                     </div>
 
                     <!-- Protection Notice -->
@@ -273,7 +212,7 @@
                             <i class="fa-solid fa-shield-halved text-success fs-5 mt-1"></i>
                             <div>
                                 <strong class="d-block text-success mb-1">Financial Integrity Guarantee:</strong>
-                                Saving VTU markup rules here <strong>will never sell services at a loss</strong>. A hard floor prevents selling prices from dropping below provider base cost. Changes only apply to new calculations; historical VTU orders and balances remain untouched.
+                                Saving Data markup rules here <strong>will never sell services at a loss</strong>. A hard floor prevents selling prices from dropping below provider base cost. Changes apply only to new Data purchases; historical orders and balances remain untouched.
                             </div>
                         </div>
                     </div>
@@ -281,7 +220,7 @@
                     <!-- Save Action -->
                     <div class="d-flex gap-3">
                         <button type="submit" class="btn btn-success px-4 py-3 fw-bold rounded-pill shadow-sm flex-grow-1">
-                            <i class="fa-solid fa-floppy-disk me-2"></i> Save VTU Pricing Configuration
+                            <i class="fa-solid fa-floppy-disk me-2"></i> Save Data Pricing Configuration
                         </button>
                     </div>
                 </form>
@@ -293,7 +232,7 @@
             <div class="premium-card p-4 shadow-sm h-100">
                 <h5 class="fw-bold mb-3"><i class="fa-solid fa-calculator text-success me-2"></i> Live Pricing Simulator</h5>
                 <p class="text-muted small mb-3">
-                    Calculated in real-time using active fix rate (<strong class="text-success font-monospace" id="simulatorRateLabel">₦{{ number_format($settings->getFixRate(), 2) }}</strong>) and current form inputs:
+                    Calculated in real time using the Data plan markup and current form inputs:
                 </p>
 
                 <!-- Example Calculation Matrix -->
@@ -315,7 +254,7 @@
 
                 <!-- Custom Test Calculator -->
                 <div class="p-3 bg-light rounded-4 border mb-4">
-                    <label class="form-label small fw-bold text-muted text-uppercase mb-2">Test Any VTU Wholesale Rate</label>
+                    <label class="form-label small fw-bold text-muted text-uppercase mb-2">Test Any Data Plan Base Cost</label>
                     <div class="row g-2 align-items-center">
                         <div class="col-5">
                             <div class="input-group input-group-sm">
@@ -368,8 +307,6 @@
 
 @push('scripts')
 <script>
-    const fixRateInput = document.getElementById('fixRateInput');
-    const currencySelect = document.getElementById('currencySelect');
     const modeSelect = document.getElementById('pricingModeSelect');
     const pctInput = document.getElementById('percentageMarkupInput');
     const fixedInput = document.getElementById('fixedMarkupInput');
@@ -381,16 +318,10 @@
     const testRateInput = document.getElementById('testRateInput');
     const testNgnOutput = document.getElementById('testNgnOutput');
     const testBreakdownText = document.getElementById('testBreakdownText');
-    const testCurrencySymbol = document.getElementById('testCurrencySymbol');
-    const simulatorRateLabel = document.getElementById('simulatorRateLabel');
-
     const sampleNgnRates = [250.0, 500.0, 1000.0, 2500.0, 5000.0];
-    const sampleUsdRates = [0.50, 1.00, 2.00, 5.00, 10.00];
 
     function calculatePrice(rawRate) {
-        const isUsd = currencySelect ? (currencySelect.value === 'USD') : false;
-        const fx = fixRateInput ? (parseFloat(fixRateInput.value) || 1500) : 1500;
-        const costNgn = isUsd ? (rawRate * fx) : rawRate;
+        const costNgn = rawRate;
 
         const mode = modeSelect ? modeSelect.value : 'percentage';
         const pct = pctInput ? (parseFloat(pctInput.value) || 0) : 0;
@@ -442,15 +373,8 @@
         if (!matrixBody) return;
         matrixBody.innerHTML = '';
 
-        const isUsd = currencySelect ? (currencySelect.value === 'USD') : false;
-        const rates = isUsd ? sampleUsdRates : sampleNgnRates;
-        const symbol = isUsd ? '$' : '₦';
-
-        if (testCurrencySymbol) testCurrencySymbol.innerText = symbol;
-        if (simulatorRateLabel && fixRateInput) {
-            const fx = parseFloat(fixRateInput.value) || 1500;
-            simulatorRateLabel.innerText = '₦' + fx.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        }
+        const rates = sampleNgnRates;
+        const symbol = '₦';
 
         rates.forEach(rate => {
             const res = calculatePrice(rate);
@@ -471,7 +395,7 @@
         testBreakdownText.innerHTML = `Cost: <strong>₦${testRes.costNgn.toLocaleString('en-US', {minimumFractionDigits: 2})}</strong> + Profit: <strong class="text-success">₦${testRes.profitNgn.toLocaleString('en-US', {minimumFractionDigits: 2})}</strong> = <strong>₦${testRes.finalPrice.toLocaleString('en-US', {minimumFractionDigits: 2})}</strong>`;
     }
 
-    [fixRateInput, currencySelect, modeSelect, pctInput, fixedInput, minProfitInput, minSellingInput, roundingSelect].forEach(el => {
+    [modeSelect, pctInput, fixedInput, minProfitInput, minSellingInput, roundingSelect].forEach(el => {
         if (el) el.addEventListener('input', refreshSimulator);
         if (el && el.tagName === 'SELECT') el.addEventListener('change', refreshSimulator);
     });
