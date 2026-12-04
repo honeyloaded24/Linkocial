@@ -49,12 +49,13 @@ class AdminVtuController extends Controller
             $query->where('service_type', $request->service_type);
         }
 
+        $pendingVerificationCount = VtuOrder::where('status', 'processing')->count();
         $vtuOrders = $query->paginate(20)->withQueryString();
 
         // Authoritative VTU product financial summary
         $vtuStats = app(\App\Services\FinancialMetricsService::class)->getVtuSummary($startDate, $endDate);
 
-        return view('hq.vtu.index', compact('vtuOrders', 'vtuStats'));
+        return view('hq.vtu.index', compact('vtuOrders', 'vtuStats', 'pendingVerificationCount'));
     }
 
     /**
