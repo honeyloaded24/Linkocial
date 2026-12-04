@@ -52,6 +52,8 @@ class AdminController extends Controller
         $totalSpent     = $financialPerformance['totalSpent'];
         $totalCost      = $financialPerformance['totalCost'];
         $totalProfit    = $financialPerformance['totalProfit'];
+        $profitAvailable = $financialPerformance['profitAvailable'] ?? true;
+        $vtuMissingCostCount = $financialPerformance['vtuMissingCostCount'] ?? 0;
 
         // Affiliate Metrics
         $totalCommissionEarned = User::sum('total_earned_commission');
