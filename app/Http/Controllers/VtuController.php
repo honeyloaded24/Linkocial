@@ -123,9 +123,15 @@ class VtuController extends Controller
 
         $user = Auth::user();
         
-        // Securely resolve the exact customer price on the server (wholesale price + admin markup)
+        // Resolve the selected plan and its customer price exclusively from the server-side catalogue.
+        // Never fall back to the browser-submitted amount: an unknown plan must not be purchasable.
         $verifiedPrice = \App\Services\VtuDataService::getCustomerPrice($request->network, $request->plan);
-        $chargedAmountNgn = round($verifiedPrice !== null ? $verifiedPrice : (float) $request->amount, 2);
+
+        if ($verifiedPrice === null || !is_finite($verifiedPrice) || $verifiedPrice <= 0 || round($verifiedPrice, 2) <= 0) {
+            return back()->with('error', 'Selected data plan is unavailable. Please refresh the page and select a valid plan.');
+        }
+
+        $chargedAmountNgn = round($verifiedPrice, 2);
 
         DB::beginTransaction();
 
