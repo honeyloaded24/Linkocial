@@ -20,6 +20,16 @@
         </div>
     </div>
 
+    @if(($pendingVerificationCount ?? 0) > 0)
+    <div class="alert alert-warning border-warning border-opacity-25 rounded-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+        <div>
+            <div class="fw-bold"><i class="fa-solid fa-hourglass-half me-2"></i>{{ number_format($pendingVerificationCount) }} VTU order(s) awaiting provider verification</div>
+            <small class="d-block mt-1">These orders are still processing. Check the provider dashboard before taking any manual action; do not refund an order while its delivery result is uncertain.</small>
+        </div>
+        <a href="{{ route('hq.vtu', ['status' => 'processing']) }}" class="btn btn-warning btn-sm fw-bold text-nowrap">Review pending orders</a>
+    </div>
+    @endif
+
     <!-- VTU Financial Summary Cards -->
     @if(isset($vtuStats))
     <div class="row g-3 mb-4">
@@ -173,7 +183,15 @@
                                 {{ $order->service_type }} ({{ $order->network }})
                             </div>
                             <small class="text-muted">Target: {{ $order->phone_or_meter }}</small><br>
-                            <small class="text-muted" style="font-size: 0.65rem;">Ref: {{ $order->api_reference }}</small>
+                            <small class="text-muted" style="font-size: 0.65rem;">Ref: {{ $order->api_reference ?: 'Not assigned' }}</small>
+                            @if($order->status === 'processing')
+                                @php
+                                    $providerResponse = is_array($order->api_response) ? $order->api_response : (json_decode($order->api_response ?? '', true) ?: []);
+                                    $providerReportedStatus = is_scalar($providerResponse['status'] ?? null) ? strtolower((string) $providerResponse['status']) : 'awaiting response';
+                                @endphp
+                                <div class="small text-info fw-semibold mt-1"><i class="fa-solid fa-hourglass-half me-1"></i>Pending verification</div>
+                                <small class="text-muted d-block">Provider response: {{ ucfirst($providerReportedStatus) }} · Waiting {{ $order->created_at->diffForHumans(null, true) }}</small>
+                            @endif
                         </td>
                         <td class="fw-bold">
                             {{ money((float)$order->cost, true, 'NGN') }}
@@ -182,6 +200,7 @@
                             @php
                                 $statusMap = [
                                     'pending'   => ['bg' => 'warning', 'icon' => 'fa-clock'],
+                                    'processing' => ['bg' => 'info', 'icon' => 'fa-hourglass-half'],
                                     'completed' => ['bg' => 'success', 'icon' => 'fa-check-circle'],
                                     'failed'    => ['bg' => 'danger',  'icon' => 'fa-times-circle'],
                                     'refunded'  => ['bg' => 'secondary','icon' => 'fa-undo'],
