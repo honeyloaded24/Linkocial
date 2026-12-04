@@ -283,6 +283,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/vtu/pricing', [\App\Http\Controllers\AdminVtuController::class, 'pricing'])->name('hq.vtu.pricing');
         Route::post('/vtu/pricing', [\App\Http\Controllers\AdminVtuController::class, 'updatePricing'])->name('hq.vtu.pricing.update');
         Route::post('/vtu/{id}/refund', [\App\Http\Controllers\AdminVtuController::class, 'refund'])->name('hq.vtu.refund');
+        Route::post('/vtu/{id}/resolve', [\App\Http\Controllers\AdminVtuController::class, 'resolveProcessing'])->name('hq.vtu.resolve');
 
         // Logs Marketplace Admin
         Route::get('/logs', [\App\Http\Controllers\AdminLogMarketplaceController::class, 'index'])->name('hq.logs.index');
