@@ -163,23 +163,32 @@ class VtuController extends Controller
         try {
             $response = $this->vtuApi->buyData($request->network, $request->plan, $request->phone);
 
-            if (isset($response['id']) || (isset($response['status']) && $response['status'] == 'successful')) {
+            $providerStatus = strtolower(trim((string) ($response['status'] ?? '')));
+
+            // A provider reference/ID only identifies a transaction; it does not
+            // prove that data was delivered. Only an explicit terminal success
+            // status may complete the order.
+            if (in_array($providerStatus, ['successful', 'success', 'completed'], true)) {
                 if (!$this->markVtuOrderCompleted($order, $response)) {
                     return back()->with('error', 'The provider confirmed success, but the order was already reconciled. Please check order history.');
                 }
-                return back()->with('success', 'Data purchased successfully!');
-            } else {
-                if (!empty($response['ambiguous'])) {
-                    $this->markVtuOrderProcessing($order, $response);
-                    return back()->with('error', 'Your data purchase is still being verified. Your wallet has not been refunded to prevent a duplicate purchase. Please check your order history before retrying.');
-                }
 
-                // Refund only provider-confirmed failures.
+                return back()->with('success', 'Data purchased successfully!');
+            }
+
+            // Refund only an explicit terminal failure. Pending, missing,
+            // malformed, and unrecognized statuses remain processing so that
+            // an uncertain provider transaction is never refunded prematurely.
+            if (in_array($providerStatus, ['failed', 'failure', 'refunded', 'reversed'], true) && empty($response['ambiguous'])) {
                 $this->refundFailedVtuOrder($order, $user, $chargedAmountNgn, $debitTx, $response, "Data purchase");
 
                 $message = $this->sanitizeDataErrorMessage($response);
                 return back()->with('error', $message);
             }
+
+            $this->markVtuOrderProcessing($order, $response);
+
+            return back()->with('error', 'Your data purchase is still being verified. Your wallet has not been refunded because the provider has not confirmed a final result. Please check your order history before retrying.');
         } catch (\Throwable $e) {
             Log::error('VTU Data API Exception: ' . $e->getMessage());
             $this->markVtuOrderProcessing($order, ['ambiguous' => true, 'message' => 'Provider outcome could not be confirmed.']);
