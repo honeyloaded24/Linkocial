@@ -64,7 +64,9 @@ class ReconcileVtuDataCosts extends Command
             }
 
             $providerId = (string) $providerId;
-            $order = $orders->first(function (VtuOrder $candidate) use ($providerId) {
+
+            // First preference: exact provider transaction ID already stored on the order.
+            $idMatches = $orders->filter(function (VtuOrder $candidate) use ($providerId) {
                 if ((string) $candidate->api_reference === $providerId) {
                     return true;
                 }
@@ -74,10 +76,67 @@ class ReconcileVtuDataCosts extends Command
                     : (json_decode($candidate->api_response ?? '', true) ?: []);
 
                 return isset($stored['id']) && (string) $stored['id'] === $providerId;
-            });
+            })->values();
 
+            if ($idMatches->count() > 1) {
+                $skipped++;
+                continue;
+            }
+
+            $order = $idMatches->first();
+
+            // Safe fallback for legacy orders without a stored provider ID:
+            // phone + network + plan + close transaction time must identify
+            // exactly one completed, not-yet-reconciled Linkocial Data order.
             if (!$order) {
-                $unmatched++;
+                $phone = preg_replace('/\\D+/', '', (string) ($record['mobile_number'] ?? ''));
+                $network = $record['network'] ?? null;
+                $plan = $record['plan'] ?? null;
+                $createdAt = $record['create_date'] ?? null;
+
+                if ($phone === '' || $network === null || $plan === null || empty($createdAt)) {
+                    $unmatched++;
+                    continue;
+                }
+
+                try {
+                    $providerCreatedAt = Carbon::parse($createdAt);
+                } catch (\\Throwable $e) {
+                    $skipped++;
+                    continue;
+                }
+
+                $fallbackMatches = $orders->filter(function (VtuOrder $candidate) use ($phone, $network, $plan, $providerCreatedAt) {
+                    if ($candidate->provider_transaction_id !== null || !empty($candidate->provider_cost_recorded_at)) {
+                        return false;
+                    }
+
+                    $orderPhone = preg_replace('/\\D+/', '', (string) $candidate->phone_or_meter);
+                    if ($orderPhone !== $phone
+                        || (string) $candidate->network !== (string) $network
+                        || (string) $candidate->plan_or_amount !== (string) $plan
+                        || !$candidate->created_at) {
+                        return false;
+                    }
+
+                    return abs($candidate->created_at->diffInSeconds($providerCreatedAt, false)) <= 900;
+                })->values();
+
+                if ($fallbackMatches->count() !== 1) {
+                    if ($fallbackMatches->count() > 1) {
+                        $skipped++;
+                    } else {
+                        $unmatched++;
+                    }
+                    continue;
+                }
+
+                $order = $fallbackMatches->first();
+            }
+
+            if ($order->provider_cost_recorded_at !== null) {
+                // Idempotent: don't overwrite a previously reconciled cost.
+                $skipped++;
                 continue;
             }
 
