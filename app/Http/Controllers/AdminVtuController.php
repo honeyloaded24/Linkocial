@@ -98,6 +98,69 @@ class AdminVtuController extends Controller
     }
 
     /**
+     * Manually resolve a processing VTU order after checking the provider dashboard.
+     */
+    public function resolveProcessing(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'decision' => 'required|string|in:complete,refund',
+        ]);
+
+        return DB::transaction(function () use ($validated, $id) {
+            $order = VtuOrder::lockForUpdate()->findOrFail($id);
+
+            if ($order->status !== 'processing') {
+                return back()->with('error', 'Only processing VTU orders can be manually resolved. This order may already have been handled.');
+            }
+
+            $providerResponse = is_array($order->api_response)
+                ? $order->api_response
+                : (json_decode($order->api_response ?? '', true) ?: []);
+
+            $providerResponse['admin_resolution'] = [
+                'decision' => $validated['decision'],
+                'admin_id' => auth()->id(),
+                'resolved_at' => now()->toISOString(),
+            ];
+
+            if ($validated['decision'] === 'complete') {
+                $order->update([
+                    'status' => 'completed',
+                    'api_response' => json_encode($providerResponse),
+                ]);
+
+                return back()->with('success', 'VTU order marked completed. No wallet balance was changed.');
+            }
+
+            $refundReference = 'REF-VTU-' . $order->id;
+
+            if (Transaction::where('reference', $refundReference)->exists()) {
+                return back()->with('error', 'A refund transaction already exists for this order. No additional credit was made.');
+            }
+
+            $user = User::lockForUpdate()->findOrFail($order->user_id);
+            $user->addBalance($order->cost);
+
+            Transaction::add(
+                $order->user_id,
+                $order->cost,
+                'credit',
+                'vtu_refund',
+                'Admin-confirmed refund for VTU order #' . $order->id,
+                $refundReference,
+                $order->created_at
+            );
+
+            $order->update([
+                'status' => 'refunded',
+                'api_response' => json_encode($providerResponse),
+            ]);
+
+            return back()->with('success', 'VTU order refunded successfully.');
+        });
+    }
+
+    /**
      * Show VTU Pricing & Markup Settings
      */
     public function pricing(\App\Services\ProductPricingService $pricingService)
