@@ -58,27 +58,38 @@ class VtuCableService
      */
     public static function getPlanBasePrice($cablename, $planId): ?float
     {
-        $cableKey = (string) $cablename;
-        // Normalize name to ID if passed as string name
-        $nameMap = ['gotv' => '1', 'dstv' => '2', 'startime' => '3'];
-        if (isset($nameMap[strtolower($cableKey)])) {
-            $cableKey = $nameMap[strtolower($cableKey)];
+        $cableKey = strtolower(trim((string) $cablename));
+
+        // Accept only the provider identifiers and names used by the cable catalogue.
+        $nameMap = [
+            '1' => '1',
+            'gotv' => '1',
+            '2' => '2',
+            'dstv' => '2',
+            '3' => '3',
+            'startime' => '3',
+        ];
+
+        if (!isset($nameMap[$cableKey])) {
+            return null;
         }
 
-        $intPlanId = (int) $planId;
-
-        if (isset(self::$plans[$cableKey][$intPlanId])) {
-            return (float) self::$plans[$cableKey][$intPlanId]['price'];
+        // Do not coerce malformed values such as "95abc" or "95.5" into a valid plan ID.
+        $planIdString = trim((string) $planId);
+        if ($planIdString === '' || !preg_match('/^\\d+$/', $planIdString)) {
+            return null;
         }
 
-        // Search across all providers as fallback in case cable ID is generic
-        foreach (self::$plans as $prov => $planList) {
-            if (isset($planList[$intPlanId])) {
-                return (float) $planList[$intPlanId]['price'];
-            }
+        $intPlanId = (int) $planIdString;
+        $providerKey = $nameMap[$cableKey];
+
+        // Plan IDs are scoped to the selected provider. Never resolve a plan
+        // by searching another provider's catalogue.
+        if (!isset(self::$plans[$providerKey][$intPlanId])) {
+            return null;
         }
 
-        return null;
+        return (float) self::$plans[$providerKey][$intPlanId]['price'];
     }
 
     /**
