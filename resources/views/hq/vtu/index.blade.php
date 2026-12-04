@@ -217,7 +217,25 @@
                             <div class="text-muted" style="font-size: 0.7rem;">{{ $order->created_at->format('h:i A') }}</div>
                         </td>
                         <td class="px-3 text-end">
-                            @if($order->status === 'failed')
+                            @if($order->status === 'processing')
+                            <div class="d-flex flex-column flex-sm-row justify-content-end gap-1">
+                                <form action="{{ route('hq.vtu.resolve', $order->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Confirm that the provider shows this order was successfully delivered? This will mark it completed without changing the customer wallet.');">
+                                    @csrf
+                                    <input type="hidden" name="decision" value="complete">
+                                    <button type="submit" class="btn btn-sm btn-outline-success px-2 py-1 fw-bold rounded-pill" style="font-size: 0.75rem;">
+                                        <i class="fa-solid fa-check"></i> Complete
+                                    </button>
+                                </form>
+                                <form action="{{ route('hq.vtu.resolve', $order->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Confirm that the provider shows this order failed or was not delivered? The customer will be refunded once.');">
+                                    @csrf
+                                    <input type="hidden" name="decision" value="refund">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1 fw-bold rounded-pill" style="font-size: 0.75rem;">
+                                        <i class="fa-solid fa-undo"></i> Refund
+                                    </button>
+                                </form>
+                            </div>
+                            <small class="text-muted d-block mt-1 text-end">Check provider before choosing</small>
+                            @elseif($order->status === 'failed')
                             <form action="{{ route('hq.vtu.refund', $order->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Refund this provider-confirmed failed VTU order?');">
                                 @csrf
                                 <button type="submit" class="btn btn-sm btn-outline-danger px-3 py-1 fw-bold rounded-pill" style="font-size: 0.75rem;">
@@ -226,8 +244,10 @@
                             </form>
                             @elseif($order->status === 'refunded')
                             <span class="text-muted small"><i class="fa-solid fa-check"></i> Refunded</span>
+                            @elseif($order->status === 'completed')
+                            <span class="text-muted small"><i class="fa-solid fa-lock"></i> No action</span>
                             @else
-                            <span class="text-muted small">No refund action</span>
+                            <span class="text-muted small">No action available</span>
                             @endif
                         </td>
                     </tr>
