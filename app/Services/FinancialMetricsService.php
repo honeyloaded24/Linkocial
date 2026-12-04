@@ -137,7 +137,7 @@ class FinancialMetricsService
         $vtuSpent = round((float) (clone $completedVtuOrders)->sum('cost'), 2);
         $vtuCostNgn = 0.0;
         $vtuMissingCostCount = 0;
-        if (\\Illuminate\\Support\\Facades\\Schema::hasColumn('vtu_orders', 'provider_cost')) {
+        if (\Illuminate\Support\Facades\Schema::hasColumn('vtu_orders', 'provider_cost')) {
             $vtuCostNgn = round((float) (clone $completedVtuOrders)->whereNotNull('provider_cost')->sum('provider_cost'), 2);
             $vtuMissingCostCount = (clone $completedVtuOrders)
                 ->where(function ($query) {
