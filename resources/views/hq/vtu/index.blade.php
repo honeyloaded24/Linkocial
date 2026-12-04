@@ -84,7 +84,7 @@
                     <h3 class="fw-bold mb-1 text-muted">Partially recorded</h3>
                     @endif
                     <div class="small text-muted" style="font-size: 0.72rem;">
-                        Data only · {{ number_format(($vtuStats['completed'] ?? 0) - ($vtuStats['unreconciled_non_data'] ?? 0) - ($vtuStats['unreconciled_data'] ?? 0)) }} matched · {{ number_format(($vtuStats['unreconciled_data'] ?? 0) + ($vtuStats['unreconciled_non_data'] ?? 0)) }} orders still unreconciled
+                        Data only · {{ number_format(($vtuStats['completed'] ?? 0) - ($vtuStats['unreconciled_non_data'] ?? 0) - ($vtuStats['unreconciled_data'] ?? 0)) }} matched · {{ number_format($vtuStats['unreconciled_data'] ?? 0) }} Data orders still unreconciled
                     </div>
                 </div>
             </div>
