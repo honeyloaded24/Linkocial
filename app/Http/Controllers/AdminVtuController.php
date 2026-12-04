@@ -133,14 +133,13 @@ class AdminVtuController extends Controller
             'rounding_rule'      => 'required|string|in:2_decimal,whole_naira,nearest_10',
         ]);
 
-        // Preserve existing NGN metadata; FX is no longer configurable here.
-        $currentSettings = $pricingService->getPricingSettings(\App\Services\ProductPricingService::PRODUCT_VTU);
+        // Gongozconcept's VTU catalogue is native NGN; no FX rate is required.
         $pricingData = $request->only([
             'pricing_mode', 'percentage_markup', 'fixed_markup',
             'min_selling_price', 'min_profit', 'rounding_rule',
         ]);
-        $pricingData['currency'] = $currentSettings->getCurrency();
-        $pricingData['fix_rate'] = $currentSettings->getFixRate();
+        $pricingData['currency'] = 'NGN';
+        $pricingData['fix_rate'] = 1.0;
 
         $pricingService->updatePricingSettings(
             \App\Services\ProductPricingService::PRODUCT_VTU,
