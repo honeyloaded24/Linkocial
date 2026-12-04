@@ -123,14 +123,25 @@
             <div class="premium-card p-3 h-100 border-0 shadow-sm">
                 <h6 class="text-warning small fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">Cost of Services</h6>
                 <h4 class="fw-bold mb-0 text-warning fs-5 fs-md-4">{{ money($totalCost) }}</h4>
-                <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">Provider expenses</small>
+                <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">
+                    @if(($vtuMissingCostCount ?? 0) > 0)
+                        Partially recorded · {{ number_format($vtuMissingCostCount) }} completed VTU orders missing provider cost
+                    @else
+                        Recorded provider expenses
+                    @endif
+                </small>
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="premium-card p-3 h-100 bg-success bg-opacity-10 border-0">
-                <h6 class="text-success small fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">Platform Profit</h6>
-                <h4 class="fw-bold mb-0 text-success fs-5 fs-md-4">{{ money($totalProfit) }}</h4>
-                <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">Net margin</small>
+                <h6 class="text-success small fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">Gross Profit Estimate</h6>
+                @if($profitAvailable ?? false)
+                    <h4 class="fw-bold mb-0 text-success fs-5 fs-md-4">{{ money($totalProfit) }}</h4>
+                    <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">Revenue less recorded provider costs · excludes operating expenses</small>
+                @else
+                    <h4 class="fw-bold mb-0 text-info fs-5 fs-md-4">Unavailable</h4>
+                    <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">Waiting for {{ number_format($vtuMissingCostCount) }} completed VTU provider cost(s) to be reconciled</small>
+                @endif
             </div>
         </div>
     </div>
