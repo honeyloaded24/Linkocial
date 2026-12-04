@@ -53,6 +53,16 @@ class ReconcileVtuDataCosts extends Command
                 continue;
             }
 
+            // When provider wallet balances are present, use them as an independent
+            // check that plan_amount agrees with the actual provider balance movement.
+            if (is_numeric($record['balance_before'] ?? null) && is_numeric($record['balance_after'] ?? null)) {
+                $balanceDebit = round((float) $record['balance_before'] - (float) $record['balance_after'], 2);
+                if (abs($balanceDebit - (float) $planAmount) > 0.02) {
+                    $skipped++;
+                    continue;
+                }
+            }
+
             $providerId = (string) $providerId;
             $order = $orders->first(function (VtuOrder $candidate) use ($providerId) {
                 if ((string) $candidate->api_reference === $providerId) {
