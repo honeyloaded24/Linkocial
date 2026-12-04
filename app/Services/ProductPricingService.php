@@ -55,7 +55,7 @@ class ProductPricingService
                 $dataMarkup = (float) Setting::get('markup_vtu_data', 0.0);
                 return [
                     'currency'           => 'NGN',
-                    'fix_rate'           => $platformFxRate,
+                    'fix_rate'           => 1.0,
                     'pricing_mode'       => 'percentage',
                     'percentage_markup'  => $dataMarkup,
                     'fixed_markup'       => 0.0,
@@ -159,6 +159,11 @@ class ProductPricingService
             try {
                 $record = ProductPricingSetting::where('product_key', $productKey)->first();
                 if ($record) {
+                    if ($productKey === self::PRODUCT_VTU) {
+                        // Gongozconcept VTU catalogue prices are native NGN; ignore legacy FX settings.
+                        $record->currency = 'NGN';
+                        $record->fix_rate = 1.0;
+                    }
                     return $record;
                 }
             } catch (\Throwable $e) {
@@ -188,6 +193,12 @@ class ProductPricingService
             'min_profit'         => $minProfit !== null && $minProfit !== '' ? (float) $minProfit : null,
             'rounding_rule'      => $rounding ?: '2_decimal',
         ]);
+
+        if ($productKey === self::PRODUCT_VTU) {
+            // Data catalogue prices are already NGN; no dollar conversion applies.
+            $model->currency = 'NGN';
+            $model->fix_rate = 1.0;
+        }
 
         return $model;
     }
