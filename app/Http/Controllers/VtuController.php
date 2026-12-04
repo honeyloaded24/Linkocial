@@ -158,7 +158,12 @@ class VtuController extends Controller
         try {
             $response = $this->vtuApi->buyData($request->network, $request->plan, $request->phone);
 
-            $providerStatus = strtolower(trim((string) ($response['status'] ?? '')));
+            // Gongoz transaction records use the capitalized "Status" key.
+            // Accept both provider key variants so confirmed successful purchases
+            // complete immediately instead of being left in verification.
+            $providerStatus = strtolower(trim((string) (
+                $response['status'] ?? $response['Status'] ?? ''
+            )));
 
             // A provider reference/ID only identifies a transaction; it does not
             // prove that data was delivered. Only an explicit terminal success
