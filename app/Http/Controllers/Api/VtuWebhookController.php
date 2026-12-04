@@ -95,6 +95,26 @@ class VtuWebhookController extends Controller
                 $order->api_response = json_encode($existingResponse);
                 $order->save();
 
+                // Find the original debit so a delayed webhook refund is timestamped
+                // alongside its purchase in wallet history (debit before credit).
+                // The order is created immediately after its debit inside the same DB
+                // transaction, so the closest matching debit at/before order creation
+                // is the corresponding purchase entry.
+                $debitTransactionType = 'vtu_' . $order->service_type;
+                $debitTransaction = Transaction::where('user_id', $user->id)
+                    ->where('type', 'debit')
+                    ->where('transaction_type', $debitTransactionType)
+                    ->whereRaw('ABS(amount - ?) < 0.0001', [$order->cost])
+                    ->where('description', 'like', '%' . addcslashes((string) $order->phone_or_meter, '%_\\\\') . '%')
+                    ->where('created_at', '<=', $order->created_at)
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('id')
+                    ->first();
+
+                if (!$debitTransaction) {
+                    Log::warning("VTU Webhook: Original debit transaction not found for order {$order->id}; refund history timestamp will use webhook time.");
+                }
+
                 // Refund the user atomically with a stable order-based ledger reference.
                 $user->addBalance($order->cost);
                 $refundAmount = $order->cost;
@@ -105,7 +125,8 @@ class VtuWebhookController extends Controller
                     'credit',
                     'vtu_refund',
                     "Refund for failed {$service} purchase (Ref: {$apiReference})",
-                    'VTU-WEBHOOK-REFUND-' . $order->id
+                    'VTU-WEBHOOK-REFUND-' . $order->id,
+                    $debitTransaction?->created_at
                 );
 
                 Log::info("VTU Webhook: Successfully refunded order {$order->id}");
