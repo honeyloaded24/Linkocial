@@ -166,7 +166,7 @@ class GongozconceptApi
         // 12. Aba / APLE
         if (str_contains($str, 'aba') || str_contains($str, 'aple')) return self::$discoDefinitions[12];
 
-        return self::$discoDefinitions[1];
+        throw new \InvalidArgumentException('Unsupported electricity distribution company. Please select a valid provider.');
     }
 
     /**
