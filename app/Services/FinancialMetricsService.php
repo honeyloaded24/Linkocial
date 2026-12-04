@@ -131,8 +131,21 @@ class FinancialMetricsService
         $vnCostNgn = $vnMetrics['cost'];
 
         // 4. VTU Spent & Provider Cost
-        $vtuSpent = round((float) VtuOrder::where('status', 'completed')->sum('cost'), 2);
-        $vtuCostNgn = 0.0; // Direct provider cost is unrecorded in existing schema
+        // Provider cost is recorded separately from the customer charge. Never
+        // substitute zero for missing costs when presenting platform profit.
+        $completedVtuOrders = VtuOrder::where('status', 'completed');
+        $vtuSpent = round((float) (clone $completedVtuOrders)->sum('cost'), 2);
+        $vtuCostNgn = 0.0;
+        $vtuMissingCostCount = 0;
+        if (\\Illuminate\\Support\\Facades\\Schema::hasColumn('vtu_orders', 'provider_cost')) {
+            $vtuCostNgn = round((float) (clone $completedVtuOrders)->whereNotNull('provider_cost')->sum('provider_cost'), 2);
+            $vtuMissingCostCount = (clone $completedVtuOrders)
+                ->where(function ($query) {
+                    $query->whereNull('provider_cost')->orWhere('provider_cost', '<=', 0);
+                })->count();
+        } else {
+            $vtuMissingCostCount = (clone $completedVtuOrders)->count();
+        }
 
         // 5. Logs Marketplace Spent & Provider Cost
         $logSpent = 0.0;
@@ -159,8 +172,8 @@ class FinancialMetricsService
         $aiCostNgn = 0.0;
         try {
             if (class_exists(\App\Models\AiOrder::class) && \Illuminate\Support\Facades\Schema::hasTable('ai_orders')) {
-                $aiSpent = round((float) \App\Models\AiOrder::whereIn('status', ['fulfilled', 'processing'])->sum('total_price'), 2);
-                $aiCostNgn = round((float) \App\Models\AiOrder::whereIn('status', ['fulfilled', 'processing'])->sum('provider_cost'), 2);
+                $aiSpent = round((float) \App\Models\AiOrder::where('status', 'fulfilled')->sum('total_price'), 2);
+                $aiCostNgn = round((float) \App\Models\AiOrder::where('status', 'fulfilled')->sum('provider_cost'), 2);
             }
         } catch (\Throwable $e) {
             $aiSpent = 0.0;
@@ -170,7 +183,11 @@ class FinancialMetricsService
         // Aggregations
         $totalSpent = round($smmSpent + $vnSpent + $vtuSpent + $logSpent + $aiToolsSpent + $aiSpent, 2);
         $totalCost = round($smmCostNgn + $vnCostNgn + $vtuCostNgn + $logCostNgn + $aiToolsCostNgn + $aiCostNgn, 2);
-        $totalProfit = max(0.0, round($totalSpent - $totalCost, 2));
+        // A complete profit figure is not available while completed VTU orders
+        // still lack a reconciled provider cost. Preserve negative results rather
+        // than masking them as zero.
+        $profitAvailable = $vtuMissingCostCount === 0;
+        $totalProfit = $profitAvailable ? round($totalSpent - $totalCost, 2) : null;
 
         return [
             'totalDeposited' => $totalDeposited,
@@ -180,6 +197,8 @@ class FinancialMetricsService
             'vnCost'         => $vnCostNgn,
             'vtuSpent'       => $vtuSpent,
             'vtuCost'        => $vtuCostNgn,
+            'vtuMissingCostCount' => $vtuMissingCostCount,
+            'profitAvailable' => $profitAvailable,
             'logSpent'       => $logSpent,
             'logCost'        => $logCostNgn,
             'aiToolsSpent'   => $aiToolsSpent,
