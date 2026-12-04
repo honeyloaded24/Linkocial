@@ -72,15 +72,19 @@
         <div class="col-xl-3 col-md-6">
             <div class="premium-card p-3 h-100 d-flex flex-column justify-content-between">
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="text-muted small fw-bold text-uppercase">Provider Cost</span>
+                    <span class="text-muted small fw-bold text-uppercase">Data Provider Cost</span>
                     <div class="bg-secondary bg-opacity-10 text-muted rounded-circle p-2" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;">
                         <i class="fa-solid fa-receipt fs-6"></i>
                     </div>
                 </div>
                 <div>
-                    <h3 class="fw-bold mb-1 text-muted">Not recorded</h3>
+                    @if(($vtuStats['unreconciled_data'] ?? 0) === 0 && ($vtuStats['data_provider_cost'] ?? 0) > 0)
+                    <h3 class="fw-bold mb-1 text-muted">₦{{ number_format($vtuStats['data_provider_cost'], 2) }}</h3>
+                    @else
+                    <h3 class="fw-bold mb-1 text-muted">Partially recorded</h3>
+                    @endif
                     <div class="small text-muted" style="font-size: 0.72rem;">
-                        <span class="badge bg-warning bg-opacity-25 text-warning px-2 py-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ number_format($vtuStats['unreconciled'] ?? $vtuStats['completed']) }} completed order(s) unreconciled</span>
+                        Data only · {{ number_format(($vtuStats['completed'] ?? 0) - ($vtuStats['unreconciled_non_data'] ?? 0) - ($vtuStats['unreconciled_data'] ?? 0)) }} matched · {{ number_format(($vtuStats['unreconciled_data'] ?? 0) + ($vtuStats['unreconciled_non_data'] ?? 0)) }} orders still unreconciled
                     </div>
                 </div>
             </div>
@@ -89,15 +93,23 @@
         <div class="col-xl-3 col-md-6">
             <div class="premium-card p-3 h-100 d-flex flex-column justify-content-between">
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="text-muted small fw-bold text-uppercase">Profit</span>
+                    <span class="text-muted small fw-bold text-uppercase">Data Gross Profit</span>
                     <div class="bg-info bg-opacity-10 text-info rounded-circle p-2" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;">
                         <i class="fa-solid fa-chart-line fs-6"></i>
                     </div>
                 </div>
                 <div>
+                    @if(($vtuStats['data_profit'] ?? null) !== null)
+                    <h3 class="fw-bold mb-1 text-info">₦{{ number_format($vtuStats['data_profit'], 2) }}</h3>
+                    @else
                     <h3 class="fw-bold mb-1 text-info">Unavailable</h3>
+                    @endif
                     <div class="small text-muted" style="font-size: 0.72rem;">
-                        Provider wholesale costs are not recorded, so actual profit cannot be calculated yet.
+                        @if(($vtuStats['unreconciled_data'] ?? 0) === 0)
+                            Data costs reconciled. Overall VTU profit still excludes other services.
+                        @else
+                            Waiting for {{ number_format($vtuStats['unreconciled_data']) }} Data order cost(s) to be matched.
+                        @endif
                     </div>
                 </div>
             </div>
