@@ -78,6 +78,29 @@ class SmmPricingService
     }
 
     /**
+     * Find the lowest provider cost after normalizing every mapping to NGN.
+     * Provider raw rates remain stored in their original currency.
+     */
+    public function getLowestProviderCostNgn(iterable $mappings): ?float
+    {
+        $costs = [];
+
+        foreach ($mappings as $mapping) {
+            $provider = $mapping->provider ?? null;
+            if (!$provider) {
+                continue;
+            }
+
+            $costs[] = $this->convertProviderRateToNgn(
+                (float) $mapping->original_price,
+                $provider->getCurrency()
+            );
+        }
+
+        return $costs === [] ? null : min($costs);
+    }
+
+    /**
      * Calculate Linkocial customer selling price for a service rate.
      *
      * @param float $rawProviderRate Wholesale rate per 1,000 units from provider
