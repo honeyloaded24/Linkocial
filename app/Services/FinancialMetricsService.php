@@ -441,67 +441,62 @@ class FinancialMetricsService
     {
         $fxRate = $this->getExchangeRate();
 
-        $result = Order::selectRaw("
-            COALESCE(SUM(
-                CASE 
-                    WHEN status = 'completed' AND is_refunded = 0 THEN 
-                        CASE WHEN charge <= 100 THEN (charge * {$fxRate}) ELSE charge END
-                    WHEN status = 'partial' THEN 
-                        CASE 
-                            WHEN remains IS NOT NULL AND remains > 0 AND quantity > 0 AND remains < quantity 
-                            THEN ((CASE WHEN charge <= 100 THEN (charge * {$fxRate}) ELSE charge END) * 1.0 * (quantity - remains) / quantity)
-                            WHEN is_refunded = 0 THEN 
-                                CASE WHEN charge <= 100 THEN (charge * {$fxRate}) ELSE charge END
-                            ELSE 0 
-                        END
-                    ELSE 0 
-                END
-            ), 0) as eligible_spent,
-            COALESCE(SUM(
-                CASE 
-                    WHEN status = 'completed' AND is_refunded = 0 AND provider_cost IS NOT NULL AND provider_cost > 0 THEN 
-                        CASE 
-                            WHEN charge <= 100 THEN (provider_cost * {$fxRate})
-                            WHEN (provider_cost * {$fxRate}) <= charge THEN (provider_cost * {$fxRate})
-                            WHEN provider_cost <= charge THEN provider_cost
-                            ELSE charge
-                        END
-                    WHEN status = 'partial' AND provider_cost IS NOT NULL AND provider_cost > 0 THEN 
-                        CASE 
-                            WHEN remains IS NOT NULL AND remains > 0 AND quantity > 0 AND remains < quantity 
-                            THEN (
-                                (CASE 
-                                    WHEN charge <= 100 THEN (provider_cost * {$fxRate})
-                                    WHEN (provider_cost * {$fxRate}) <= charge THEN (provider_cost * {$fxRate})
-                                    WHEN provider_cost <= charge THEN provider_cost
-                                    ELSE charge
-                                END) * 1.0 * (quantity - remains) / quantity
-                            )
-                            WHEN is_refunded = 0 THEN 
-                                CASE 
-                                    WHEN charge <= 100 THEN (provider_cost * {$fxRate})
-                                    WHEN (provider_cost * {$fxRate}) <= charge THEN (provider_cost * {$fxRate})
-                                    WHEN provider_cost <= charge THEN provider_cost
-                                    ELSE charge
-                                END
-                            ELSE 0 
-                        END
-                    ELSE 0 
-                END
-            ), 0) as eligible_cost_ngn
-        ")->first();
+        // Customer charges are NGN. Provider costs are stored in the linked
+        // provider's currency, so convert from that explicit currency.
+        $costNgnExpression = "CASE
+            WHEN providers.id IS NULL THEN NULL
+            WHEN UPPER(COALESCE(NULLIF(providers.currency, ''), 'USD')) = 'USD' THEN orders.provider_cost * {$fxRate}
+            WHEN UPPER(COALESCE(NULLIF(providers.currency, ''), 'USD')) = 'NGN' THEN orders.provider_cost
+            ELSE NULL
+        END";
+
+        $result = Order::query()
+            ->leftJoin('providers', 'orders.provider_id', '=', 'providers.id')
+            ->selectRaw("
+                COALESCE(SUM(
+                    CASE
+                        WHEN orders.status = 'completed' AND orders.is_refunded = 0 THEN orders.charge
+                        WHEN orders.status = 'partial'
+                            AND orders.remains IS NOT NULL AND orders.remains > 0
+                            AND orders.quantity > 0 AND orders.remains < orders.quantity
+                            THEN (orders.charge * 1.0 * (orders.quantity - orders.remains) / orders.quantity)
+                        WHEN orders.status = 'partial' AND orders.is_refunded = 0 THEN orders.charge
+                        ELSE 0
+                    END
+                ), 0) as eligible_spent,
+                COALESCE(SUM(
+                    CASE
+                        WHEN orders.status = 'completed' AND orders.is_refunded = 0
+                            AND orders.provider_cost IS NOT NULL AND orders.provider_cost > 0
+                            THEN ({$costNgnExpression})
+                        WHEN orders.status = 'partial' AND orders.provider_cost IS NOT NULL AND orders.provider_cost > 0
+                            AND orders.remains IS NOT NULL AND orders.remains > 0
+                            AND orders.quantity > 0 AND orders.remains < orders.quantity
+                            THEN (({$costNgnExpression}) * 1.0 * (orders.quantity - orders.remains) / orders.quantity)
+                        WHEN orders.status = 'partial' AND orders.is_refunded = 0
+                            AND orders.provider_cost IS NOT NULL AND orders.provider_cost > 0
+                            THEN ({$costNgnExpression})
+                        ELSE 0
+                    END
+                ), 0) as eligible_cost_ngn,
+                SUM(CASE
+                    WHEN orders.status IN ('completed', 'partial')
+                        AND (orders.provider_cost IS NULL OR orders.provider_cost <= 0 OR providers.id IS NULL
+                            OR UPPER(COALESCE(NULLIF(providers.currency, ''), 'USD')) NOT IN ('USD', 'NGN'))
+                        THEN 1 ELSE 0
+                END) as missing_cost_count
+            ")
+            ->first();
 
         $spent = round((float) ($result->eligible_spent ?? 0.0), 2);
         $cost = round((float) ($result->eligible_cost_ngn ?? 0.0), 2);
 
-        if ($cost > $spent) {
-            $cost = $spent;
-        }
-
         return [
-            'spent'    => $spent,
-            'cost'     => $cost,
+            'spent' => $spent,
+            'cost' => $cost,
             'cost_usd' => $fxRate > 0 ? round($cost / $fxRate, 4) : 0.0,
+            'missing_cost_count' => (int) ($result->missing_cost_count ?? 0),
+            'cost_is_recorded' => (int) ($result->missing_cost_count ?? 0) === 0,
         ];
     }
 
