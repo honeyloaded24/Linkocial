@@ -167,7 +167,9 @@
                                 </td>
                                 <td>
                                     @foreach($service->mappings as $mapping)
-                                        <span class="badge bg-secondary rounded-pill" title="Priority {{ $mapping->priority }}@if($mapping->provider) · Provider cost: {{ $mapping->provider->getCurrency() === 'USD' ? '
+                                        <span class="badge bg-secondary rounded-pill" title="Priority {{ $mapping->priority }}@if($mapping->provider) · Provider cost: {{ $mapping->provider->getCurrency() }} {{ number_format($mapping->original_price, 4) }}@endif">
+                                            {{ $mapping->provider->name ?? 'Unknown provider' }}
+                                        </span>
                                     @endforeach
                                 </td>
                                 <td class="text-danger fw-bold">
