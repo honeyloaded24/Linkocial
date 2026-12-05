@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use Tests\TestCase;
 use App\Models\Provider;
+use App\Models\ProviderServiceMapping;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Models\User;
@@ -68,10 +69,10 @@ class SmmPricingServiceTest extends TestCase
         $usdProvider = new Provider(['currency' => 'USD']);
         $ngnProvider = new Provider(['currency' => 'NGN']);
 
-        $usdMapping = new \\App\\Models\\ProviderServiceMapping(['original_price' => 0.06]);
+        $usdMapping = new ProviderServiceMapping(['original_price' => 0.06]);
         $usdMapping->setRelation('provider', $usdProvider);
 
-        $ngnMapping = new \\App\\Models\\ProviderServiceMapping(['original_price' => 100.00]);
+        $ngnMapping = new ProviderServiceMapping(['original_price' => 100.00]);
         $ngnMapping->setRelation('provider', $ngnProvider);
 
         // $0.06 at ₦1,550/USD = ₦93, so it is cheaper than the ₦100 provider.
