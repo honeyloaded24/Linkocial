@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use Tests\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Models\Provider;
 use App\Models\ProviderServiceMapping;
 use App\Models\Service;
