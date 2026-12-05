@@ -126,6 +126,7 @@
                 <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">
                     @if(($vtuMissingCostCount ?? 0) > 0)
                         Partially recorded · {{ number_format($vtuMissingCostCount) }} completed VTU orders missing provider cost
+                        ({{ number_format($vtuMissingDataCostCount ?? 0) }} Data, {{ number_format($vtuMissingOtherCostCount ?? 0) }} other)
                     @else
                         Recorded provider expenses
                     @endif
@@ -134,13 +135,17 @@
         </div>
         <div class="col-6 col-md-3">
             <div class="premium-card p-3 h-100 bg-success bg-opacity-10 border-0">
-                <h6 class="text-success small fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">Gross Profit Estimate</h6>
+                <h6 class="text-success small fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">{{ ($profitIsPartial ?? false) ? 'Partial Gross Profit Estimate' : 'Gross Profit Estimate' }}</h6>
                 @if($profitAvailable ?? false)
                     <h4 class="fw-bold mb-0 text-success fs-5 fs-md-4">{{ money($totalProfit) }}</h4>
-                    <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">Revenue less recorded provider costs · excludes operating expenses</small>
+                    @if($profitIsPartial ?? false)
+                        <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">Uses recorded provider costs only; excludes revenue from {{ number_format($vtuMissingCostCount) }} completed VTU orders with unknown costs. Not final profit.</small>
+                    @else
+                        <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">Revenue less recorded provider costs · excludes operating expenses</small>
+                    @endif
                 @else
                     <h4 class="fw-bold mb-0 text-info fs-5 fs-md-4">Unavailable</h4>
-                    <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">Waiting for {{ number_format($vtuMissingCostCount) }} completed VTU provider cost(s) to be reconciled</small>
+                    <small class="text-muted mt-2 d-block" style="font-size: 0.72rem;">Provider costs are not yet available for completed orders</small>
                 @endif
             </div>
         </div>
