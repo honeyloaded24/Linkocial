@@ -38,6 +38,18 @@ class LandingController extends Controller
         return view('landing.virtual_numbers');
     }
 
+    /** Public, indexable overview for the authenticated AI tools marketplace. */
+    public function aiToolsLanding()
+    {
+        return view('landing.ai_tools');
+    }
+
+    /** Public, indexable overview for the authenticated digital products marketplace. */
+    public function digitalProductsLanding()
+    {
+        return view('landing.digital_products');
+    }
+
     /**
      * Show a dedicated page for a specific social media platform.
      */

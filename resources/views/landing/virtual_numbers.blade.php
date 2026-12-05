@@ -1,7 +1,7 @@
 @extends('layouts.marketing')
 
 @section('title', 'Buy Virtual Numbers for SMS Verification | ' . $siteName)
-@section('meta_description', 'Get instant disposable virtual numbers for SMS verification. Bypass restrictions securely for WhatsApp, Telegram, Tinder, OpenAI, and more. Prices starting from as low as ₦150.')
+@section('meta_description', 'Get virtual numbers for SMS verification across supported apps and services. Choose from available countries and view current prices before ordering.')
 
 @push('styles')
 <style>

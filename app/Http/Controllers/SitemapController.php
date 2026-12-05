@@ -34,8 +34,9 @@ class SitemapController extends Controller
             ];
         }
 
-        // 3. Specialized SEO Pages
+        // 3. Public service landing pages
         $seoRoutes = [
+            'services.vn-marketing', 'services.ai-tools-marketing', 'services.marketplace-marketing',
             'services.ig-followers', 'services.ig-comments', 'services.ig-likes',
             'services.tk-followers', 'services.tk-likes', 'services.tk-views',
             'services.yt-subscribers', 'services.yt-views', 'services.yt-watchtime',

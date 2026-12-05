@@ -11,6 +11,31 @@
     <link rel="canonical" href="{{ request()->url() }}">
 
     @php
+        $seoSiteUrl = url('/');
+        $seoLanguage = str_replace('_', '-', app()->getLocale());
+        $seoStructuredData = [
+            '@context' => 'https://schema.org',
+            '@graph' => [
+                [
+                    '@type' => 'Organization',
+                    '@id' => $seoSiteUrl . '#organization',
+                    'name' => $siteName,
+                    'url' => $seoSiteUrl,
+                ],
+                [
+                    '@type' => 'WebSite',
+                    '@id' => $seoSiteUrl . '#website',
+                    'url' => $seoSiteUrl,
+                    'name' => $siteName,
+                    'publisher' => ['@id' => $seoSiteUrl . '#organization'],
+                    'inLanguage' => $seoLanguage,
+                ],
+            ],
+        ];
+    @endphp
+    <script type="application/ld+json">{!! json_encode($seoStructuredData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+
+    @php
         $favicon = \App\Models\Setting::get('site_favicon');
         $siteLogoLight = \App\Models\Setting::get('site_logo_light');
         $siteLogoDark = \App\Models\Setting::get('site_logo_dark');

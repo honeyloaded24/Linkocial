@@ -23,6 +23,8 @@ Route::get('/{platform}-promotion', [LandingController::class, 'platform'])
 
 
 Route::get('/buy-virtual-numbers', [LandingController::class, 'virtualNumbers'])->name('services.vn-marketing');
+Route::get('/ai-tools-subscriptions', [LandingController::class, 'aiToolsLanding'])->name('services.ai-tools-marketing');
+Route::get('/digital-products-marketplace', [LandingController::class, 'digitalProductsLanding'])->name('services.marketplace-marketing');
 Route::redirect('/services/sms', '/orders/virtual-numbers');
 Route::redirect('/services/virtual-numbers', '/orders/virtual-numbers');
 Route::redirect('/virtual-numbers', '/buy-virtual-numbers');

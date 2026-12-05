@@ -1,7 +1,7 @@
 @extends('layouts.marketing')
 
-@section('title', $siteName . ' - One Platform. Four Ways to Get More Done.')
-@section('meta_description', 'Verify numbers, boost your social media, subscribe to affordable data, and access digital products — all from one powerful Linkocial account.')
+@section('title', 'SMM Panel, Virtual Numbers & Digital Services | ' . $siteName)
+@section('meta_description', 'Buy social media promotion services, virtual numbers, AI tools and digital products on Linkocial. Serving customers in Nigeria and worldwide.')
 
 @push('styles')
 <style>
@@ -610,9 +610,10 @@
                         <span class="feature-tag">VPN / Proxy</span>
                         <span class="feature-tag">Instant Delivery</span>
                     </div>
-                    <a href="{{ route('logs.index') }}" class="btn btn-outline-warning rounded-pill fw-bold w-100 py-2 mt-auto" style="border-color: var(--c-shop); color: var(--c-shop);">
-                        Browse Marketplace <i class="fa-solid fa-arrow-right ms-1 small"></i>
+                    <a href="{{ route('services.marketplace-marketing') }}" class="btn btn-outline-warning rounded-pill fw-bold w-100 py-2 mt-auto" style="border-color: var(--c-shop); color: var(--c-shop);">
+                        Explore Digital Marketplace <i class="fa-solid fa-arrow-right ms-1 small"></i>
                     </a>
+                    <a href="{{ route('services.ai-tools-marketing') }}" class="small fw-semibold text-decoration-none mt-3 text-center" style="color: var(--c-shop);">Explore AI tools and subscriptions</a>
                 </div>
             </div>
         </div>
