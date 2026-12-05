@@ -188,7 +188,7 @@ class AdminController extends Controller
     /**
      * List all internal services for review/mapping
      */
-    public function services(Request $request, SmmPricingService $pricingService)
+    public function services(Request $request)
     {
         $query = Service::with('mappings.provider')
             ->withCount(['orders as recent_orders_count' => function($q) {
@@ -242,10 +242,20 @@ class AdminController extends Controller
 
         $services = $query->paginate(50)->withQueryString();
 
-        // Compare provider costs only after converting each provider's raw rate to NGN.
-        // This is display-only; original provider prices remain stored in their source currency.
+        // Provider-cost conversion is display-only and must never take the admin catalog offline.
+        // If pricing configuration or a mapping is unavailable, render the catalog with a blank cost.
         foreach ($services as $service) {
-            $service->display_cost_ngn = $pricingService->getLowestProviderCostNgn($service->mappings);
+            $service->display_cost_ngn = null;
+
+            try {
+                $pricingService = app(SmmPricingService::class);
+                $service->display_cost_ngn = $pricingService->getLowestProviderCostNgn($service->mappings);
+            } catch (\\Throwable $e) {
+                \\Illuminate\\Support\\Facades\\Log::warning('Unable to calculate provider cost for admin service catalog.', [
+                    'service_id' => $service->id,
+                    'exception' => $e->getMessage(),
+                ]);
+            }
         }
 
         $providers = Provider::where('is_active', true)->get();
