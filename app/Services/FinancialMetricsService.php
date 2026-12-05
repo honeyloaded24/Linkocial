@@ -244,47 +244,30 @@ class FinancialMetricsService
             $fxRate = $this->getExchangeRate();
 
             // SMM daily orders and profit in NGN (completed & partial non-refunded orders only)
-            $smmStats = Order::where('created_at', '>=', $startDate)
-                ->whereIn('status', ['completed', 'partial'])
-                ->where('is_refunded', false)
+            $smmCostNgnExpression = "CASE
+                WHEN providers.id IS NULL OR orders.provider_cost IS NULL OR orders.provider_cost <= 0 THEN 0
+                WHEN UPPER(COALESCE(NULLIF(providers.currency, ''), 'USD')) = 'USD' THEN orders.provider_cost * {$fxRate}
+                WHEN UPPER(COALESCE(NULLIF(providers.currency, ''), 'USD')) = 'NGN' THEN orders.provider_cost
+                ELSE 0
+            END";
+
+            $smmStats = Order::query()
+                ->leftJoin('providers', 'orders.provider_id', '=', 'providers.id')
+                ->where('orders.created_at', '>=', $startDate)
+                ->whereIn('orders.status', ['completed', 'partial'])
+                ->where('orders.is_refunded', false)
                 ->selectRaw("
-                    DATE(created_at) as date, 
-                    count(*) as count, 
-                    sum(
-                        CASE 
-                            WHEN status = 'completed' THEN (
-                                (CASE WHEN charge <= 100 THEN (charge * {$fxRate}) ELSE charge END) - 
-                                (CASE 
-                                    WHEN provider_cost IS NULL OR provider_cost <= 0 THEN 0
-                                    WHEN charge <= 100 THEN (provider_cost * {$fxRate})
-                                    WHEN (provider_cost * {$fxRate}) <= charge THEN (provider_cost * {$fxRate})
-                                    WHEN provider_cost <= charge THEN provider_cost
-                                    ELSE charge
-                                END)
-                            )
-                            WHEN status = 'partial' AND remains IS NOT NULL AND remains > 0 AND quantity > 0 AND remains < quantity 
-                            THEN (
-                                (
-                                    (CASE WHEN charge <= 100 THEN (charge * {$fxRate}) ELSE charge END) - 
-                                    (CASE 
-                                        WHEN provider_cost IS NULL OR provider_cost <= 0 THEN 0
-                                        WHEN charge <= 100 THEN (provider_cost * {$fxRate})
-                                        WHEN (provider_cost * {$fxRate}) <= charge THEN (provider_cost * {$fxRate})
-                                        WHEN provider_cost <= charge THEN provider_cost
-                                        ELSE charge
-                                    END)
-                                ) * 1.0 * (quantity - remains) / quantity
-                            )
-                            ELSE (
-                                (CASE WHEN charge <= 100 THEN (charge * {$fxRate}) ELSE charge END) - 
-                                (CASE 
-                                    WHEN provider_cost IS NULL OR provider_cost <= 0 THEN 0
-                                    WHEN charge <= 100 THEN (provider_cost * {$fxRate})
-                                    WHEN (provider_cost * {$fxRate}) <= charge THEN (provider_cost * {$fxRate})
-                                    WHEN provider_cost <= charge THEN provider_cost
-                                    ELSE charge
-                                END)
-                            )
+                    DATE(orders.created_at) as date,
+                    count(*) as count,
+                    SUM(
+                        CASE
+                            WHEN orders.status = 'completed' THEN orders.charge - ({$smmCostNgnExpression})
+                            WHEN orders.status = 'partial'
+                                AND orders.remains IS NOT NULL AND orders.remains > 0
+                                AND orders.quantity > 0 AND orders.remains < orders.quantity
+                                THEN (orders.charge - ({$smmCostNgnExpression}))
+                                    * 1.0 * (orders.quantity - orders.remains) / orders.quantity
+                            ELSE 0
                         END
                     ) as profit
                 ")
