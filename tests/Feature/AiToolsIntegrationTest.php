@@ -84,7 +84,7 @@ class AiToolsIntegrationTest extends TestCase
         ]);
 
         $description = 'A clear customer-facing explanation managed by the Linkocial admin.';
-        $response = $this->actingAs($admin)->patch(route('hq.ai-tools.products.update', $product->id), [
+        $response = $this->withHeader('Accept', 'application/json')->actingAs($admin)->patch(route('hq.ai-tools.products.update', $product->id), [
             'description' => $description,
         ]);
 
