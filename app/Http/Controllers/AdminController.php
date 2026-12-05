@@ -250,8 +250,8 @@ class AdminController extends Controller
             try {
                 $pricingService = app(SmmPricingService::class);
                 $service->display_cost_ngn = $pricingService->getLowestProviderCostNgn($service->mappings);
-            } catch (\\Throwable $e) {
-                \\Illuminate\\Support\\Facades\\Log::warning('Unable to calculate provider cost for admin service catalog.', [
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Unable to calculate provider cost for admin service catalog.', [
                     'service_id' => $service->id,
                     'exception' => $e->getMessage(),
                 ]);
