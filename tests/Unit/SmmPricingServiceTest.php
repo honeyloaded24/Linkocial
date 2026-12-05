@@ -15,6 +15,8 @@ use InvalidArgumentException;
 
 class SmmPricingServiceTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected SmmPricingService $pricingService;
     protected CurrencyConversionService $currencyService;
     protected Provider $provider;
