@@ -55,6 +55,9 @@ jobs:
       - name: Run Rakib Socials API Tests
         run: php artisan test --filter=RakibSocialsApiTest
 
+      - name: Run SMM Pricing Currency Tests
+        run: php artisan test --filter=SmmPricingServiceTest
+
       - name: Run Rakib Marketplace Purchase Tests
         run: php artisan test --filter=RakibMarketplacePurchaseTest
 
