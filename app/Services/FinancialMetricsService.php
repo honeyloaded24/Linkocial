@@ -136,15 +136,27 @@ class FinancialMetricsService
         $completedVtuOrders = VtuOrder::where('status', 'completed');
         $vtuSpent = round((float) (clone $completedVtuOrders)->sum('cost'), 2);
         $vtuCostNgn = 0.0;
+        $vtuReconciledSpent = 0.0;
         $vtuMissingCostCount = 0;
-        if (\Illuminate\Support\Facades\Schema::hasColumn('vtu_orders', 'provider_cost')) {
-            $vtuCostNgn = round((float) (clone $completedVtuOrders)->whereNotNull('provider_cost')->sum('provider_cost'), 2);
-            $vtuMissingCostCount = (clone $completedVtuOrders)
-                ->where(function ($query) {
-                    $query->whereNull('provider_cost')->orWhere('provider_cost', '<=', 0);
-                })->count();
+        $vtuMissingDataCostCount = 0;
+        $vtuMissingOtherCostCount = 0;
+        if (\\Illuminate\\Support\\Facades\\Schema::hasColumn('vtu_orders', 'provider_cost')) {
+            $vtuReconciledOrders = (clone $completedVtuOrders)->where('provider_cost', '>', 0);
+            $vtuCostNgn = round((float) (clone $vtuReconciledOrders)->sum('provider_cost'), 2);
+            $vtuReconciledSpent = round((float) (clone $vtuReconciledOrders)->sum('cost'), 2);
+
+            $missingVtuCosts = (clone $completedVtuOrders)->where(function ($query) {
+                $query->whereNull('provider_cost')->orWhere('provider_cost', '<=', 0);
+            });
+            $vtuMissingCostCount = (clone $missingVtuCosts)->count();
+            $vtuMissingDataCostCount = (clone $missingVtuCosts)->where('service_type', 'data')->count();
+            $vtuMissingOtherCostCount = (clone $missingVtuCosts)->where(function ($query) {
+                $query->whereNull('service_type')->orWhere('service_type', '!=', 'data');
+            })->count();
         } else {
             $vtuMissingCostCount = (clone $completedVtuOrders)->count();
+            $vtuMissingDataCostCount = (clone $completedVtuOrders)->where('service_type', 'data')->count();
+            $vtuMissingOtherCostCount = $vtuMissingCostCount - $vtuMissingDataCostCount;
         }
 
         // 5. Logs Marketplace Spent & Provider Cost
@@ -183,11 +195,12 @@ class FinancialMetricsService
         // Aggregations
         $totalSpent = round($smmSpent + $vnSpent + $vtuSpent + $logSpent + $aiToolsSpent + $aiSpent, 2);
         $totalCost = round($smmCostNgn + $vnCostNgn + $vtuCostNgn + $logCostNgn + $aiToolsCostNgn + $aiCostNgn, 2);
-        // A complete profit figure is not available while completed VTU orders
-        // still lack a reconciled provider cost. Preserve negative results rather
-        // than masking them as zero.
-        $profitAvailable = $vtuMissingCostCount === 0;
-        $totalProfit = $profitAvailable ? round($totalSpent - $totalCost, 2) : null;
+        // Use only VTU revenue from orders with a recorded positive provider cost.
+        // This provides a transparent partial estimate without treating unknown costs as zero.
+        $profitIsPartial = $vtuMissingCostCount > 0;
+        $profitEligibleSpent = round($totalSpent - $vtuSpent + $vtuReconciledSpent, 2);
+        $profitAvailable = true;
+        $totalProfit = round($profitEligibleSpent - $totalCost, 2);
 
         return [
             'totalDeposited' => $totalDeposited,
@@ -198,7 +211,10 @@ class FinancialMetricsService
             'vtuSpent'       => $vtuSpent,
             'vtuCost'        => $vtuCostNgn,
             'vtuMissingCostCount' => $vtuMissingCostCount,
+            'vtuMissingDataCostCount' => $vtuMissingDataCostCount,
+            'vtuMissingOtherCostCount' => $vtuMissingOtherCostCount,
             'profitAvailable' => $profitAvailable,
+            'profitIsPartial' => $profitIsPartial,
             'logSpent'       => $logSpent,
             'logCost'        => $logCostNgn,
             'aiToolsSpent'   => $aiToolsSpent,
