@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -140,7 +141,7 @@ class FinancialMetricsService
         $vtuMissingCostCount = 0;
         $vtuMissingDataCostCount = 0;
         $vtuMissingOtherCostCount = 0;
-        if (\\Illuminate\\Support\\Facades\\Schema::hasColumn('vtu_orders', 'provider_cost')) {
+        if (Schema::hasColumn('vtu_orders', 'provider_cost')) {
             $vtuReconciledOrders = (clone $completedVtuOrders)->where('provider_cost', '>', 0);
             $vtuCostNgn = round((float) (clone $vtuReconciledOrders)->sum('provider_cost'), 2);
             $vtuReconciledSpent = round((float) (clone $vtuReconciledOrders)->sum('cost'), 2);
