@@ -188,7 +188,7 @@ class AdminController extends Controller
     /**
      * List all internal services for review/mapping
      */
-    public function services(Request $request)
+    public function services(Request $request, SmmPricingService $pricingService)
     {
         $query = Service::with('mappings.provider')
             ->withCount(['orders as recent_orders_count' => function($q) {
@@ -241,6 +241,13 @@ class AdminController extends Controller
         }
 
         $services = $query->paginate(50)->withQueryString();
+
+        // Compare provider costs only after converting each provider's raw rate to NGN.
+        // This is display-only; original provider prices remain stored in their source currency.
+        foreach ($services as $service) {
+            $service->display_cost_ngn = $pricingService->getLowestProviderCostNgn($service->mappings);
+        }
+
         $providers = Provider::where('is_active', true)->get();
         $types = Service::distinct()->pluck('type');
 
