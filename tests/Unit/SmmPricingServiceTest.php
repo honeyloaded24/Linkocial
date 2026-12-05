@@ -63,6 +63,24 @@ class SmmPricingServiceTest extends TestCase
         $this->assertEquals(2500.00, $this->pricingService->convertProviderRateToNgn(2500.00, 'NGN'));
     }
 
+    public function test_lowest_provider_cost_compares_mixed_currencies_in_ngn(): void
+    {
+        $usdProvider = new Provider(['currency' => 'USD']);
+        $ngnProvider = new Provider(['currency' => 'NGN']);
+
+        $usdMapping = new \\App\\Models\\ProviderServiceMapping(['original_price' => 0.06]);
+        $usdMapping->setRelation('provider', $usdProvider);
+
+        $ngnMapping = new \\App\\Models\\ProviderServiceMapping(['original_price' => 100.00]);
+        $ngnMapping->setRelation('provider', $ngnProvider);
+
+        // $0.06 at ₦1,550/USD = ₦93, so it is cheaper than the ₦100 provider.
+        $this->assertEquals(
+            93.00,
+            $this->pricingService->getLowestProviderCostNgn([$usdMapping, $ngnMapping])
+        );
+    }
+
     /**
      * Requirement 2: Percentage markup is applied correctly.
      * Example: $1.00 USD @ ₦1,550 + 30% = ₦2,015.00
