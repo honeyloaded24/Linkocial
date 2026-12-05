@@ -6,6 +6,7 @@ use App\Models\VtuOrder;
 use App\Services\GongozconceptApi;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -67,21 +68,22 @@ class ReconcileVtuDataCosts extends Command
                 $recordOutcome((string) $providerId, 'skipped', 'provider_status_not_successful');
                 continue;
             }
-            if (!is_numeric($planAmount) || (float) $planAmount < 0) {
+            if (!is_numeric($planAmount) || (float) $planAmount <= 0) {
                 $skipped++;
                 $recordOutcome((string) $providerId, 'skipped', 'invalid_provider_cost');
                 continue;
             }
 
-            // When provider wallet balances are present, use them as an independent
-            // check that plan_amount agrees with the actual provider balance movement.
+            // Prefer the actual provider wallet debit when history exposes both balances.
+            $providerCost = round((float) $planAmount, 2);
             if (is_numeric($record['balance_before'] ?? null) && is_numeric($record['balance_after'] ?? null)) {
                 $balanceDebit = round((float) $record['balance_before'] - (float) $record['balance_after'], 2);
-                if (abs($balanceDebit - (float) $planAmount) > 0.02) {
+                if ($balanceDebit <= 0 || abs($balanceDebit - $providerCost) > 0.02) {
                     $skipped++;
                     $recordOutcome((string) $providerId, 'skipped', 'balance_movement_mismatch');
                     continue;
                 }
+                $providerCost = $balanceDebit;
             }
 
             $providerId = (string) $providerId;
@@ -131,7 +133,9 @@ class ReconcileVtuDataCosts extends Command
                 }
 
                 $fallbackMatches = $orders->filter(function (VtuOrder $candidate) use ($phone, $network, $plan, $providerCreatedAt) {
-                    if ($candidate->provider_transaction_id !== null || !empty($candidate->provider_cost_recorded_at)) {
+                    if ($candidate->provider_transaction_id !== null
+                        || !empty($candidate->provider_cost_recorded_at)
+                        || ((float) ($candidate->provider_cost ?? 0) > 0)) {
                         return false;
                     }
 
@@ -160,8 +164,8 @@ class ReconcileVtuDataCosts extends Command
                 $order = $fallbackMatches->first();
             }
 
-            if ($order->provider_cost_recorded_at !== null) {
-                // Idempotent: don't overwrite a previously reconciled cost.
+            if ($order->provider_cost_recorded_at !== null || (float) ($order->provider_cost ?? 0) > 0) {
+                // Idempotent: preserve existing costs, including legacy values without a timestamp.
                 $skipped++;
                 $recordOutcome($providerId, 'skipped', 'cost_already_recorded', (int) $order->id);
                 continue;
@@ -184,10 +188,34 @@ class ReconcileVtuDataCosts extends Command
                 continue;
             }
 
-            $order->provider_cost = round((float) $planAmount, 2);
-            $order->provider_transaction_id = $providerId;
-            $order->provider_cost_recorded_at = now();
-            $order->save();
+            // Recheck under a row lock so concurrent runs cannot overwrite an existing cost.
+            $recorded = DB::transaction(function () use ($order, $providerId, $providerCost) {
+                $lockedOrder = VtuOrder::whereKey($order->id)->lockForUpdate()->first();
+                if (!$lockedOrder
+                    || $lockedOrder->status !== 'completed'
+                    || $lockedOrder->service_type !== 'data'
+                    || $lockedOrder->provider_cost_recorded_at !== null
+                    || (float) ($lockedOrder->provider_cost ?? 0) > 0
+                    || ($lockedOrder->provider_transaction_id !== null
+                        && (string) $lockedOrder->provider_transaction_id !== $providerId)
+                    || VtuOrder::where('provider_transaction_id', $providerId)
+                        ->where('id', '!=', $order->id)
+                        ->exists()) {
+                    return false;
+                }
+
+                $lockedOrder->provider_cost = $providerCost;
+                $lockedOrder->provider_transaction_id = $providerId;
+                $lockedOrder->provider_cost_recorded_at = now();
+                $lockedOrder->save();
+                return true;
+            });
+
+            if (!$recorded) {
+                $skipped++;
+                $recordOutcome($providerId, 'skipped', 'order_changed_or_cost_already_recorded', (int) $order->id);
+                continue;
+            }
 
             $matched++;
             $recordOutcome($providerId, 'matched', 'provider_cost_recorded', (int) $order->id);
