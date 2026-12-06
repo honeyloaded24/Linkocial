@@ -562,11 +562,30 @@ class VirtualNumberController extends Controller
                     Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(2));
                 }
 
+                // Pool validity and a quoted price do NOT prove that a number is available.
+                // Require an explicit positive live stock response before reserving wallet funds
+                // or creating a purchase attempt. A missing/failed stock response fails closed.
                 $liveInfo = $this->smspool->getServiceLiveInfo($productId, $country);
-                if ($liveInfo !== null && empty($validPoolCandidates) && (int) ($liveInfo['stock'] ?? 0) <= 0) {
+                if ($liveInfo === null) {
+                    Log::warning('SMSPool purchase blocked because live stock could not be verified.', [
+                        'country' => (string) $country,
+                        'service' => (string) $productId,
+                    ]);
+
                     return response()->json([
-                        'error' => "{$serviceName} is currently out of stock for this country on Server 1. Please try Server 2 or select another country."
-                    ], 400);
+                        'error' => 'SMSPool could not confirm number availability right now. Your wallet was not charged. Please refresh and try again shortly.',
+                        'availability_unverified' => true,
+                    ], 503);
+                }
+
+                if ((int) ($liveInfo['stock'] ?? 0) <= 0) {
+                    Cache::forget("smspool_live_active_price_{$country}_{$productId}");
+
+                    return response()->json([
+                        'error' => "{$serviceName} is currently out of stock for this country on Server 1. Your wallet was not charged. Please select another country or try another server.",
+                        'out_of_stock' => true,
+                        'stock' => 0,
+                    ], 409);
                 }
 
                 // A generic success-rate price has no pool ID. It cannot safely
@@ -1082,7 +1101,20 @@ class VirtualNumberController extends Controller
                     || str_contains($providerError, 'exceeds the confirmed safe spending limit')
                 );
 
-                $noPurchaseDueToQuote = $isGrizzlyDefiniteRejection
+                $isSmsPoolDefiniteRejection = $server === 'server1' && (
+                    str_contains($providerError, 'no numbers')
+                    || str_contains($providerError, 'out of stock')
+                    || str_contains($providerError, 'not available')
+                    || str_contains($providerError, 'currently occupied')
+                    || str_contains($providerError, 'slots are occupied')
+                    || str_contains($providerError, 'suitable pool')
+                    || str_contains($providerError, 'below the price of')
+                    || str_contains($providerError, 'max_price')
+                    || str_contains($providerError, 'maximum price')
+                );
+
+                $noPurchaseDueToQuote = $isSmsPoolDefiniteRejection
+                    || $isGrizzlyDefiniteRejection
                     || (!$isDaisyPurchase && $server === 'server3')
                     || str_contains($providerError, 'below the price of')
                     || str_contains($providerError, 'suitable pool')
@@ -2053,19 +2085,30 @@ class VirtualNumberController extends Controller
                     Cache::put("smspool_live_active_price_{$country}_{$productId}", $activeWholesalePrice, now()->addMinutes(2));
                 }
 
+                // Valid pool pricing is not stock confirmation. Only a positive live
+                // success-rate stock count may be quoted to the customer.
                 $liveInfo = $this->smspool->getServiceLiveInfo($productId, $country);
-                if ($liveInfo !== null) {
-                    $stockCount = (int) ($liveInfo['stock'] ?? 0);
-                    $successRate = $liveInfo['success_rate'] ?? null;
-                    if ($stockCount <= 0 && empty($validPoolCandidates)) {
-                        return response()->json([
-                            'success' => false,
-                            'out_of_stock' => true,
-                            'stock' => 0,
-                            'service_name' => $serviceName,
-                            'message' => "{$serviceName} is currently out of stock for this country on Server 1. Please select another country or try Server 2."
-                        ], 409);
-                    }
+                if ($liveInfo === null) {
+                    return response()->json([
+                        'success' => false,
+                        'out_of_stock' => false,
+                        'availability_unverified' => true,
+                        'service_name' => $serviceName,
+                        'message' => 'SMSPool could not confirm number availability right now. Please refresh and try again shortly.',
+                    ], 503);
+                }
+
+                $stockCount = (int) ($liveInfo['stock'] ?? 0);
+                $successRate = $liveInfo['success_rate'] ?? null;
+                if ($stockCount <= 0) {
+                    Cache::forget("smspool_live_active_price_{$country}_{$productId}");
+                    return response()->json([
+                        'success' => false,
+                        'out_of_stock' => true,
+                        'stock' => 0,
+                        'service_name' => $serviceName,
+                        'message' => "{$serviceName} is currently out of stock for this country on Server 1. Please select another country or try another server.",
+                    ], 409);
                 }
 
                 if (!$server1LivePriceVerified) {
