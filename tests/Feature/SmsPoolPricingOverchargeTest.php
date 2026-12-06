@@ -1585,8 +1585,8 @@ class SmsPoolPricingOverchargeTest extends TestCase
         $controller = new VirtualNumberController(
             $mockSmsPool,
             $mockGrizzly,
-            Mockery::mock(\\App\\Services\\SmsBowerService::class),
-            Mockery::mock(\\App\\Services\\DaisySmsService::class)
+            Mockery::mock(\App\Services\SmsBowerService::class),
+            Mockery::mock(\App\Services\DaisySmsService::class)
         );
         $response = $controller->purchase(new Request([
             'country' => '1', 'product' => '1', 'server' => 'server1',
