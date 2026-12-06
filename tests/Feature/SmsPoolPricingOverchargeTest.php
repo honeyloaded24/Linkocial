@@ -610,11 +610,12 @@ class SmsPoolPricingOverchargeTest extends TestCase
 
         $this->assertEquals(400, $response->getStatusCode());
         $user->refresh();
-        // Balance must be fully refunded (crash-recovery row created then marked 'failed')
+        // A definite provider rejection means no activation was purchased:
+        // restore the reservation, remove the provisional attempt and debit row,
+        // and do not create a misleading refund transaction.
         $this->assertEquals($initialBalance, (float)$user->balance);
-        // A single audit-trail record (status='failed') is expected by design
-        $this->assertDatabaseCount('virtual_number_orders', 1);
-        $this->assertDatabaseHas('virtual_number_orders', ['user_id' => $user->id, 'status' => 'failed']);
+        $this->assertSame(0, VirtualNumberOrder::where('user_id', $user->id)->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->count());
     }
 
     /**
@@ -1555,6 +1556,48 @@ class SmsPoolPricingOverchargeTest extends TestCase
     }
 
 
+
+    public function test_sms_pool_zero_live_stock_is_rejected_before_wallet_reservation_even_when_pools_are_priced(): void
+    {
+        $user = User::factory()->create(['balance' => 10000.0]);
+        $this->actingAs($user);
+        Cache::forget('smspool_prices_1');
+        Cache::forget('smspool_prices_1_stale');
+
+        $mockSmsPool = Mockery::mock(SmsPoolService::class);
+        $mockGrizzly = Mockery::mock(GrizzlySmsService::class);
+        $mockSmsPool->shouldReceive('getPricesForCountry')->with('1')->andReturn([
+            ['service' => '1', 'service_name' => 'WhatsApp', 'price' => 1.56],
+        ]);
+        // A valid pool price is not proof that the carrier has stock.
+        $mockSmsPool->shouldReceive('getValidPools')->with('1', '1')->once()->andReturn([
+            ['pool_id' => '7', 'name' => 'Foxtrot', 'price' => 1.56],
+        ]);
+        $mockSmsPool->shouldReceive('getServiceLiveInfo')->with('1', '1')->once()->andReturn([
+            'price' => 1.56,
+            'low_price' => 1.56,
+            'stock' => 0,
+            'success_rate' => 0,
+            'name' => 'WhatsApp',
+        ]);
+        $mockSmsPool->shouldNotReceive('buyNumber');
+
+        $controller = new VirtualNumberController(
+            $mockSmsPool,
+            $mockGrizzly,
+            Mockery::mock(\\App\\Services\\SmsBowerService::class),
+            Mockery::mock(\\App\\Services\\DaisySmsService::class)
+        );
+        $response = $controller->purchase(new Request([
+            'country' => '1', 'product' => '1', 'server' => 'server1',
+        ]));
+
+        $this->assertSame(409, $response->getStatusCode());
+        $this->assertTrue($response->getData(true)['out_of_stock']);
+        $this->assertSame(10000.0, (float) $user->fresh()->balance);
+        $this->assertSame(0, VirtualNumberOrder::where('user_id', $user->id)->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->count());
+    }
 
     public function test_sms_pool_cost_overrun_never_debits_customer_again_and_keeps_activation_available(): void
     {
