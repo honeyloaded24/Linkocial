@@ -92,7 +92,7 @@ class PublicApiV2Controller extends Controller
                 'smm.purchase', 'virtual-numbers.purchase', 'orders.smm', 'orders.virtual-numbers', 'orders.vtu',
                 'orders.digital-logs', 'orders.ai-tools',
             ],
-            'write_operations' => 'SMM purchase is enabled. Other product purchase and account-changing operations remain unavailable until documented here.',
+            'write_operations' => 'SMM and virtual-number purchases are enabled. Other product purchase and account-changing operations remain unavailable until documented here.',
         ]);
     }
 
