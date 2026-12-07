@@ -79,7 +79,7 @@ All purchase types use `POST /orders/vtu`. The required fields depend on `servic
 {
   "service_type": "cable",
   "cablename": "dstv",
-  "cableplan": "plan-id",
+  "cableplan": 74,
   "smart_card_number": "1234567890"
 }
 ```
