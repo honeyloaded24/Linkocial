@@ -35,6 +35,9 @@ paths:
       summary: API index
       operationId: getApiIndex
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: API name, version, documentation and available resources
           content:
@@ -46,6 +49,7 @@ paths:
       summary: Authenticated account summary
       operationId: getAccount
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Account details
           content:
@@ -59,6 +63,7 @@ paths:
       summary: Current wallet balance
       operationId: getWallet
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Wallet balance in NGN
           content:
@@ -73,6 +78,7 @@ paths:
       operationId: getWalletTransactions
       parameters: [{$ref: '#/components/parameters/PerPage'}]
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Paginated wallet ledger rows
           content:
@@ -86,6 +92,9 @@ paths:
       summary: Active SMM services
       operationId: getSmmCatalogue
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Active services with server-calculated customer rates
           content:
@@ -97,6 +106,9 @@ paths:
       summary: Digital-log categories and active products
       operationId: getDigitalLogsCatalogue
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Categories and active products
           content:
@@ -108,6 +120,9 @@ paths:
       summary: Active AI-tool products
       operationId: getAiToolsCatalogue
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Products and current displayed NGN prices
           content:
@@ -119,6 +134,9 @@ paths:
       summary: Published VTU data plans
       operationId: getDataPlans
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Available data plans; unavailable catalogues may return available=false
           content:
@@ -132,6 +150,9 @@ paths:
       parameters:
         - $ref: '#/components/parameters/VirtualNumberServer'
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Provider country catalogue
           content:
@@ -154,6 +175,9 @@ paths:
           schema: {type: string, maxLength: 100}
         - $ref: '#/components/parameters/VirtualNumberServer'
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Country-specific products
           content:
@@ -181,6 +205,9 @@ paths:
           schema: {type: string, maxLength: 100}
         - $ref: '#/components/parameters/VirtualNumberServer'
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Live quote
           content:
@@ -203,6 +230,9 @@ paths:
       operationId: listSmmOrders
       parameters: [{$ref: '#/components/parameters/PerPage'}]
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Paginated SMM order history
           content:
@@ -226,6 +256,9 @@ paths:
                 link: {type: string, format: uri, maxLength: 2048}
                 quantity: {type: integer, minimum: 1}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '202':
           description: Order accepted for asynchronous processing
           content:
@@ -259,6 +292,9 @@ paths:
       operationId: listVirtualNumberOrders
       parameters: [{$ref: '#/components/parameters/PerPage'}]
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Paginated virtual-number order history
           content:
@@ -283,6 +319,8 @@ paths:
                 server: {type: string, enum: [server1, server2, server3, server4], default: server1}
                 expected_price: {type: number, minimum: 0}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '202':
           description: Purchase accepted or awaiting provider verification
           content:
@@ -321,6 +359,9 @@ paths:
       operationId: listVtuOrders
       parameters: [{$ref: '#/components/parameters/PerPage'}]
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Paginated VTU order history
           content:
@@ -372,6 +413,9 @@ paths:
                     cableplan: {type: integer, minimum: 1}
                     smart_card_number: {type: string, minLength: 6, maxLength: 40}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '202':
           description: Purchase accepted or completed; poll order history for status
           content:
@@ -405,6 +449,9 @@ paths:
       operationId: listDigitalLogOrders
       parameters: [{$ref: '#/components/parameters/PerPage'}]
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Paginated order history; completed delivery data is owner-scoped
           content:
@@ -427,6 +474,9 @@ paths:
                 product_id: {type: integer, minimum: 1}
                 quantity: {type: integer, minimum: 1, maximum: 1000}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '202':
           description: Purchase processing or completed
           content:
@@ -465,6 +515,9 @@ paths:
       operationId: listAiToolOrders
       parameters: [{$ref: '#/components/parameters/PerPage'}]
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Paginated order history; completed credentials are owner-scoped
           content:
@@ -487,6 +540,9 @@ paths:
                 product_id: {type: integer, minimum: 1}
                 quantity: {type: integer, minimum: 1, maximum: 9999}
       responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '202':
           description: Purchase processing or awaiting provider verification
           content:
@@ -565,6 +621,15 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+    RateLimited:
+      description: Request rate limit exceeded. Back off before retrying.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [message]
+            properties:
+              message: {type: string, example: "Too Many Attempts."}
     InsufficientBalance:
       description: Wallet balance is insufficient; no purchase should be retried with a new key
       content:
@@ -577,9 +642,12 @@ components:
       properties:
         success: {type: boolean, const: true}
         data:
-          description: Endpoint-specific response payload
-          type: object
-          additionalProperties: true
+          description: Endpoint-specific response payload; may be an object (including a Laravel paginator) or an array.
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: array
+              items: {}
     ErrorEnvelope:
       type: object
       required: [success, error]
