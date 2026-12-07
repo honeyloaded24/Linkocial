@@ -57,6 +57,7 @@ Route::prefix('v2')->middleware(['throttle:api', \App\Http\Middleware\Authentica
     Route::post('/orders/virtual-numbers', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'createVirtualNumberOrder']);
     Route::post('/orders/vtu', [\App\Http\Controllers\Api\PublicApiVtuController::class, 'purchase']);
     Route::post('/orders/digital-logs', [\App\Http\Controllers\Api\PublicApiDigitalLogController::class, 'purchase']);
+    Route::post('/orders/ai-tools', [\App\Http\Controllers\Api\PublicApiAiToolController::class, 'purchase']);
     Route::post('/orders/smm', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'createSmmOrder']);
     Route::get('/orders/smm', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'smmOrders']);
     Route::get('/orders/virtual-numbers', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'virtualNumberOrders']);
