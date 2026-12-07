@@ -19,6 +19,26 @@ class VtuController extends Controller
         $this->vtuApi = $vtuApi;
     }
 
+    /**
+     * Attach public API idempotency data to the existing order creation
+     * transaction. Dashboard purchases remain unchanged when these attributes
+     * are absent.
+     */
+    protected function publicApiIdempotencyAttributes(Request $request): array
+    {
+        $key = $request->attributes->get('public_api_idempotency_key');
+        $hash = $request->attributes->get('public_api_request_hash');
+
+        if (!$key || !$hash) {
+            return [];
+        }
+
+        return [
+            'api_idempotency_key' => $key,
+            'api_request_hash' => $hash,
+        ];
+    }
+
     // ==========================================
     // AIRTIME
     // ==========================================
@@ -60,6 +80,7 @@ class VtuController extends Controller
                 'phone_or_meter' => $request->phone,
                 'plan_or_amount' => $baseAmountNgn,
                 'cost' => $chargedAmountNgn,
+                ...$this->publicApiIdempotencyAttributes($request),
                 'status' => 'processing',
             ]);
 
@@ -145,6 +166,7 @@ class VtuController extends Controller
                 'phone_or_meter' => $request->phone,
                 'plan_or_amount' => $request->plan,
                 'cost' => $chargedAmountNgn,
+                ...$this->publicApiIdempotencyAttributes($request),
                 'status' => 'processing',
             ]);
 
@@ -401,6 +423,7 @@ class VtuController extends Controller
                 'phone_or_meter' => $request->meter_number,
                 'plan_or_amount' => $baseAmountNgn,
                 'cost' => $chargedAmountNgn,
+                ...$this->publicApiIdempotencyAttributes($request),
                 'status' => 'processing',
             ]);
 
@@ -516,6 +539,7 @@ class VtuController extends Controller
                 'phone_or_meter' => $request->smart_card_number,
                 'plan_or_amount' => $baseAmountNgn,
                 'cost' => $chargedAmountNgn,
+                ...$this->publicApiIdempotencyAttributes($request),
                 'status' => 'processing',
             ]);
 
