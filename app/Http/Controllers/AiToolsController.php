@@ -404,7 +404,7 @@ class AiToolsController extends Controller
             }
 
             return back()->with('error', $e->getMessage());
-        } catch (Throwable $e) {
+        } catch (\\Throwable $e) {
             Log::error('AiToolsController@purchase: Unexpected error', [
                 'user_id' => $user->id,
                 'product_id' => $product->id,
