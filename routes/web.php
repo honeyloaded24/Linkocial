@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\\Support\\Facades\\Route;
-use App\\Http\\Controllers\\AuthController;
-use App\\Http\\Controllers\\AdminController;
-use App\\Http\\Controllers\\LandingController;
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\LandingController;
 
 /*
 |--------------------------------------------------------------------------
@@ -13,7 +13,7 @@ use App\\Http\\Controllers\\LandingController;
 
 // --- MARKETING & PUBLIC ROUTES ---
 Route::get('/', [LandingController::class, 'index'])->name('landing');
-Route::get('/sitemap.xml', [App\\Http\\Controllers\\SitemapController::class, 'index']);
+Route::get('/sitemap.xml', [App\Http\Controllers\SitemapController::class, 'index']);
 
 // Platform-specific landing pages (e.g., /instagram-promotion, /tiktok-promotion)
 Route::get('/{platform}-promotion', [LandingController::class, 'platform'])
@@ -72,8 +72,8 @@ Route::get('/contact', function() { return view('info.contact'); })->name('info.
 Route::redirect('/support', '/contact')->name('support');
 
 // Blog Routes
-Route::get('/blog', [\\App\\Http\\Controllers\\BlogController::class, 'index'])->name('info.blog');
-Route::get('/blog/{slug}', [\\App\\Http\\Controllers\\BlogController::class, 'show'])->name('info.blog.show');
+Route::get('/blog', [\App\Http\Controllers\BlogController::class, 'index'])->name('info.blog');
+Route::get('/blog/{slug}', [\App\Http\Controllers\BlogController::class, 'show'])->name('info.blog.show');
 
 Route::get('/terms', function() { return view('legal.terms'); })->name('legal.terms');
 Route::get('/privacy', function() { return view('legal.terms'); })->name('legal.privacy');

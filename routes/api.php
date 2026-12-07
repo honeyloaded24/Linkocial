@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Route;
-use App\\Http\\Controllers\\OrderController;
-use App\\Http\\Controllers\\PaymentController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PaymentController;
 
 /*
 |--------------------------------------------------------------------------
@@ -23,8 +23,8 @@ Route::middleware(['auth:sanctum', 'verified'])->group(function () {
 // Public Webhook Routes
 Route::post('/webhooks/korapay', [PaymentController::class, 'korapayWebhook']);
 Route::post('/webhooks/billstack', [PaymentController::class, 'billstackWebhook']);
-Route::post('/webhooks/vtu', [\\App\\Http\\Controllers\\Api\\VtuWebhookController::class, 'handle']);
-Route::post('/webhooks/daisysms/{token}', [\\App\\Http\\Controllers\\DaisySmsWebhookController::class, 'handle'])
+Route::post('/webhooks/vtu', [\App\Http\Controllers\Api\VtuWebhookController::class, 'handle']);
+Route::post('/webhooks/daisysms/{token}', [\App\Http\Controllers\DaisySmsWebhookController::class, 'handle'])
     ->middleware('throttle:120,1');
 
 // Retire the legacy SMM reseller protocol. Keep explicit 410 responses so
@@ -42,22 +42,22 @@ Route::match(['get', 'post', 'options'], '/', $legacyApiRetired)->name('api.lega
 Route::match(['get', 'post', 'options'], '/v1', $legacyApiRetired)->name('api.legacy-v1-retired');
 
 // Unified Linkocial Public API v2.
-Route::prefix('v2')->middleware(['throttle:api', \\App\\Http\\Middleware\\AuthenticatePublicApi::class])->group(function () {
-    Route::get('/', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'index']);
-    Route::get('/account', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'account']);
-    Route::get('/wallet', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'wallet']);
-    Route::get('/wallet/transactions', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'transactions']);
-    Route::get('/catalog/smm', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'smmServices']);
-    Route::get('/catalog/digital-logs', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'digitalLogs']);
-    Route::get('/catalog/ai-tools', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'aiTools']);
-    Route::get('/catalog/data-plans', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'dataPlans']);
-    Route::get('/orders/smm', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'smmOrders']);
-    Route::get('/orders/virtual-numbers', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'virtualNumberOrders']);
-    Route::get('/orders/vtu', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'vtuOrders']);
-    Route::get('/orders/digital-logs', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'logOrders']);
-    Route::get('/orders/ai-tools', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'aiToolOrders']);
+Route::prefix('v2')->middleware(['throttle:api', \App\Http\Middleware\AuthenticatePublicApi::class])->group(function () {
+    Route::get('/', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'index']);
+    Route::get('/account', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'account']);
+    Route::get('/wallet', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'wallet']);
+    Route::get('/wallet/transactions', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'transactions']);
+    Route::get('/catalog/smm', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'smmServices']);
+    Route::get('/catalog/digital-logs', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'digitalLogs']);
+    Route::get('/catalog/ai-tools', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'aiTools']);
+    Route::get('/catalog/data-plans', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'dataPlans']);
+    Route::get('/orders/smm', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'smmOrders']);
+    Route::get('/orders/virtual-numbers', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'virtualNumberOrders']);
+    Route::get('/orders/vtu', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'vtuOrders']);
+    Route::get('/orders/digital-logs', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'logOrders']);
+    Route::get('/orders/ai-tools', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'aiToolOrders']);
 });
 
 // Separate public marketing statistics endpoint; this is not the retired reseller API.
-Route::get('/v1/public-stats', [App\\Http\\Controllers\\Api\\PublicStatsController::class, 'index'])
+Route::get('/v1/public-stats', [App\Http\Controllers\Api\PublicStatsController::class, 'index'])
     ->name('api.public-stats');
