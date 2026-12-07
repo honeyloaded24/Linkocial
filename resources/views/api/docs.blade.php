@@ -69,7 +69,14 @@ Accept: application/json</code></pre>
             <div class="premium-card p-4 border-0 shadow-sm">
                 <h4 class="fw-bold mb-2">Purchase operations</h4>
                 <span class="badge bg-warning text-dark mb-3">Not enabled yet</span>
-                <p class="text-muted mb-0">SMM purchases are enabled through POST /api/v2/orders/smm. Each request requires an Idempotency-Key header. Virtual-number, VTU, digital-log and AI-tool purchases, plus cancellation, resend and top-up operations, are not enabled yet. eSIM, gift cards, brand promotion and residential proxies are not exposed as purchasable API products until their production integrations are ready.</p>
+                <p class="text-muted mb-3">SMM purchases are enabled through POST /api/v2/orders/smm. Each request requires an Idempotency-Key header. Virtual-number, VTU, digital-log and AI-tool purchases are not enabled yet. eSIM, gift cards, brand promotion and residential proxies are not exposed as purchasable API products until their production integrations are ready.</p>
+                <h6 class="fw-bold">Upcoming integration specifications</h6>
+                <ul class="mb-0">
+                    <li><a href="https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2/virtual-numbers.md" target="_blank" rel="noopener">Virtual Numbers</a> <span class="text-muted small">(planned)</span></li>
+                    <li><a href="https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2/vtu.md" target="_blank" rel="noopener">VTU</a> <span class="text-muted small">(planned)</span></li>
+                    <li><a href="https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2/digital-logs.md" target="_blank" rel="noopener">Digital Logs</a> <span class="text-muted small">(planned)</span></li>
+                    <li><a href="https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2/ai-tools.md" target="_blank" rel="noopener">AI Tools</a> <span class="text-muted small">(planned)</span></li>
+                </ul>
             </div>
         </div>
 
