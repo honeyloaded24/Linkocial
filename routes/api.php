@@ -31,6 +31,23 @@ Route::post('/webhooks/vtu', [\App\Http\Controllers\Api\VtuWebhookController::cl
 Route::post('/webhooks/daisysms/{token}', [\App\Http\Controllers\DaisySmsWebhookController::class, 'handle'])
     ->middleware('throttle:120,1');
 
+// Unified Linkocial Public API v2. Separate from the legacy SMM reseller protocol.
+Route::prefix('v2')->middleware(['throttle:api', \\App\\Http\\Middleware\\AuthenticatePublicApi::class])->group(function () {
+    Route::get('/', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'index']);
+    Route::get('/account', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'account']);
+    Route::get('/wallet', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'wallet']);
+    Route::get('/wallet/transactions', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'transactions']);
+    Route::get('/catalog/smm', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'smmServices']);
+    Route::get('/catalog/digital-logs', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'digitalLogs']);
+    Route::get('/catalog/ai-tools', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'aiTools']);
+    Route::get('/catalog/data-plans', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'dataPlans']);
+    Route::get('/orders/smm', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'smmOrders']);
+    Route::get('/orders/virtual-numbers', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'virtualNumberOrders']);
+    Route::get('/orders/vtu', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'vtuOrders']);
+    Route::get('/orders/digital-logs', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'logOrders']);
+    Route::get('/orders/ai-tools', [\\App\\Http\\Controllers\\Api\\PublicApiV2Controller::class, 'aiToolOrders']);
+});
+
 // Standard SMM Reseller API (v1 & root /api) - Rate Limited & Public
 Route::middleware('throttle:api')->group(function () {
     Route::match(['get', 'post', 'options'], '/v1', [App\Http\Controllers\ResellerApiController::class, 'handle'])->name('api.v1');
