@@ -2,6 +2,8 @@
 
 Base URL: `https://linkocial.com/api/v2`
 
+Machine-readable contract: [OpenAPI 3.1 specification](openapi/public-api-v2.yaml). The specification documents the v2 routes, authentication scheme, request parameters and payloads, and principal response status codes. The endpoint-specific guides below remain the source for detailed fulfilment and reconciliation behavior.
+
 Linkocial v2 is the **single public integration API**. The legacy SMM reseller protocol and its aliases have been retired. All integrations must use the versioned v2 contract.
 
 ## Authentication
