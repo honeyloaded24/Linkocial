@@ -27,6 +27,7 @@ class AiToolOrder extends Model
         'ai_tool_product_id',
         'order_number',
         'idempotency_key',
+        'api_request_hash',
         'provider_order_id',
         'provider',
         'provider_product_id',
