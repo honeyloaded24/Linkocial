@@ -1039,7 +1039,7 @@ class PublicApiV2Test extends TestCase
         ])->postJson('/api/v2/orders/digital-logs', [
             'product_id' => $product->id,
             'quantity' => 1,
-        ))->assertStatus(409)
+        ])->assertStatus(409)
             ->assertJsonPath('error.code', 'INSUFFICIENT_STOCK');
 
         $this->assertSame(0, LogOrder::where('user_id', $stockUser->id)->count());
