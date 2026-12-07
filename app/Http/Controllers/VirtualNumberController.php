@@ -740,6 +740,8 @@ class VirtualNumberController extends Controller
                     'provider_cost' => 0.0,
                     'status' => 'processing',
                     'expires_at' => now()->addMinutes(20),
+                    'api_idempotency_key' => $request->attributes->get('public_api_idempotency_key'),
+                    'api_request_hash' => $request->attributes->get('public_api_request_hash'),
                 ]);
 
                 // Record the wallet debit with the persisted purchase attempt before contacting the provider.
