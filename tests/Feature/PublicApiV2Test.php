@@ -63,6 +63,118 @@ class PublicApiV2Test extends TestCase
         $this->assertSame(300, $firstLimit->maxAttempts);
     }
 
+    public function test_order_history_endpoints_only_return_the_authenticated_users_records(): void
+    {
+        $owner = $this->apiCustomer();
+        $other = User::factory()->create();
+        $service = $this->activeSmmService();
+
+        $ownSmm = Order::create([
+            'user_id' => $owner->id, 'service_id' => $service->id,
+            'link' => 'https://example.com/own', 'quantity' => 10,
+            'charge' => 10, 'status' => 'completed',
+        ]);
+        $otherSmm = Order::create([
+            'user_id' => $other->id, 'service_id' => $service->id,
+            'link' => 'https://example.com/other', 'quantity' => 10,
+            'charge' => 10, 'status' => 'completed',
+        ]);
+
+        $ownVirtual = VirtualNumberOrder::create([
+            'user_id' => $owner->id, 'api_order_id' => 'OWN-VN-ORDER',
+            'phone_number' => '+12025550101', 'country' => 'United States',
+            'operator' => 'Server 1', 'server' => 'server1', 'product' => 'WhatsApp',
+            'cost' => 250, 'provider_cost' => 1, 'status' => 'received',
+        ]);
+        $otherVirtual = VirtualNumberOrder::create([
+            'user_id' => $other->id, 'api_order_id' => 'OTHER-VN-ORDER',
+            'phone_number' => '+12025550102', 'country' => 'United States',
+            'operator' => 'Server 1', 'server' => 'server1', 'product' => 'WhatsApp',
+            'cost' => 250, 'provider_cost' => 1, 'status' => 'received',
+        ]);
+
+        $ownVtu = VtuOrder::create([
+            'user_id' => $owner->id, 'service_type' => 'airtime', 'network' => '1',
+            'phone_or_meter' => '08011111111', 'plan_or_amount' => '100',
+            'cost' => 100, 'status' => 'completed',
+        ]);
+        $otherVtu = VtuOrder::create([
+            'user_id' => $other->id, 'service_type' => 'airtime', 'network' => '1',
+            'phone_or_meter' => '08022222222', 'plan_or_amount' => '100',
+            'cost' => 100, 'status' => 'completed',
+        ]);
+
+        $ownLog = LogOrder::create([
+            'user_id' => $owner->id, 'log_product_id' => null,
+            'api_product_key' => 'test:own', 'product_name' => 'Own log',
+            'quantity' => 1, 'unit_cost' => 100, 'total_cost' => 100,
+            'external_order_id' => 'OWN-LOG-ORDER', 'status' => 'completed',
+            'delivered_items' => json_encode([['details' => 'OWN-CREDENTIAL']]),
+        ]);
+        $otherLog = LogOrder::create([
+            'user_id' => $other->id, 'log_product_id' => null,
+            'api_product_key' => 'test:other', 'product_name' => 'Other log',
+            'quantity' => 1, 'unit_cost' => 100, 'total_cost' => 100,
+            'external_order_id' => 'OTHER-LOG-ORDER', 'status' => 'completed',
+            'delivered_items' => json_encode([['details' => 'OTHER-SECRET-CREDENTIAL']]),
+        ]);
+
+        $ownAi = AiToolOrder::create([
+            'user_id' => $owner->id, 'provider_product_id' => 'test:own',
+            'product_name' => 'Own AI tool', 'provider' => 'pixelsub',
+            'status' => 'processing', 'quantity' => 1,
+            'unit_price_usdt' => 1, 'total_price_usdt' => 1,
+            'exchange_rate' => 1500, 'unit_price_ngn' => 1500,
+            'total_paid_ngn' => 1500, 'provider_cost_ngn' => 1500,
+            'profit_ngn' => 0, 'max_total_usdt' => 1.05,
+            'idempotency_key' => hash('sha256', 'own-api-history-order'),
+        ]);
+        $otherAi = AiToolOrder::create([
+            'user_id' => $other->id, 'provider_product_id' => 'test:other',
+            'product_name' => 'Other AI tool', 'provider' => 'pixelsub',
+            'status' => 'completed', 'quantity' => 1,
+            'unit_price_usdt' => 1, 'total_price_usdt' => 1,
+            'exchange_rate' => 1500, 'unit_price_ngn' => 1500,
+            'total_paid_ngn' => 1500, 'provider_cost_ngn' => 1500,
+            'profit_ngn' => 0, 'max_total_usdt' => 1.05,
+            'idempotency_key' => hash('sha256', 'other-api-history-order'),
+        ]);
+        \App\Models\AiToolOrderItem::create([
+            'ai_tool_order_id' => $otherAi->id,
+            'item_index' => 1,
+            'code' => 'OTHER-AI-SECRET-CREDENTIAL',
+        ]);
+
+        $headers = ['Authorization' => 'Bearer api-smm-customer-key'];
+
+        $this->withHeaders($headers)->getJson('/api/v2/orders/smm')
+            ->assertOk()->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $ownSmm->id)
+            ->assertJsonMissing(['id' => $otherSmm->id]);
+
+        $this->withHeaders($headers)->getJson('/api/v2/orders/virtual-numbers')
+            ->assertOk()->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $ownVirtual->id)
+            ->assertJsonMissing(['id' => $otherVirtual->id]);
+
+        $this->withHeaders($headers)->getJson('/api/v2/orders/vtu')
+            ->assertOk()->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $ownVtu->id)
+            ->assertJsonMissing(['id' => $otherVtu->id]);
+
+        $this->withHeaders($headers)->getJson('/api/v2/orders/digital-logs')
+            ->assertOk()->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $ownLog->id)
+            ->assertJsonMissing(['id' => $otherLog->id])
+            ->assertDontSee('OTHER-SECRET-CREDENTIAL');
+
+        $this->withHeaders($headers)->getJson('/api/v2/orders/ai-tools')
+            ->assertOk()->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $ownAi->id)
+            ->assertJsonMissing(['id' => $otherAi->id])
+            ->assertDontSee('OTHER-AI-SECRET-CREDENTIAL');
+    }
+
     public function test_v2_requires_a_bearer_api_key(): void
     {
         $this->getJson('/api/v2/account')
