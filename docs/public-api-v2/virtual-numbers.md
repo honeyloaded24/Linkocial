@@ -1,6 +1,6 @@
 # Public API v2 — Virtual Numbers (Planned)
 
-> **Status: Design document only. Not enabled.** The current v2 API exposes virtual-number order history only. No public purchase, cancellation, resend, or lifecycle write endpoint is available yet.
+> **Status: Purchase enabled.** Public v2 now supports country/product discovery, live quotes and idempotent virtual-number purchase. Cancellation and resend/reuse remain dashboard-only.
 
 ## Shared API conventions
 
@@ -11,23 +11,33 @@
 - Monetary values are NGN unless a field explicitly states another currency.
 - Proposed purchase requests should require an `Idempotency-Key`; retry the same key only for the exact same intended purchase.
 
+## Enabled catalogue and purchase endpoints
+
+| Method | Endpoint | Status |
+|---|---|---|
+| GET | `/catalog/virtual-numbers/countries` | Enabled |
+| GET | `/catalog/virtual-numbers/products` | Enabled |
+| GET | `/catalog/virtual-numbers/quote` | Enabled; live quote, not a stock reservation |
+| POST | `/orders/virtual-numbers` | Enabled; requires `Idempotency-Key` |
+
+The purchase body accepts `country`, `product`, optional `server` (server1–server4, default server1), and optional `expected_price`. See the [main v2 API reference](../public-api-v2.md) for request examples and response/error behavior.
+
 ## Existing read endpoint
 
 | Method | Endpoint | Status |
 |---|---|---|
 | GET | `/orders/virtual-numbers` | Implemented read endpoint; returns only the authenticated user's orders |
 
-## Planned write operations
+## Remaining planned write operations
 
-The following routes are design targets, not active routes:
+The following route is a design target, not an active route:
 
 | Proposed method | Proposed endpoint | Purpose |
 |---|---|---|
-| POST | `/orders/virtual-numbers` | Request a number for a supported service/country |
 | POST | `/orders/virtual-numbers/{order}/cancel` | Request cancellation after provider-state verification |
 | POST | `/orders/virtual-numbers/{order}/resend` | Request a resend/reuse action only when supported by the provider and order state |
 
-Exact route shape and request fields remain subject to implementation review. Do not integrate against these proposed routes yet.
+Cancellation and resend/reuse remain unavailable through the public API. Do not integrate against these proposed routes yet.
 
 ## Contract requirements before enabling
 
