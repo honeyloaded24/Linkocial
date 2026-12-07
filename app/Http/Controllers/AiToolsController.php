@@ -413,9 +413,17 @@ class AiToolsController extends Controller
             ]);
 
             if ($apiMode) {
-                // The client must check order history with the same idempotency key
-                // before attempting another purchase after an unexpected exception.
-                return $this->apiPurchaseError($request, 'PURCHASE_OUTCOME_UNRESOLVED', 'The purchase outcome could not be confirmed. Check your AI-tool order history before retrying.', 202);
+                $existing = AiToolOrder::where('user_id', $user->id)
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->first();
+
+                if ($existing) {
+                    return $this->apiOrderResponse($request, $existing, false);
+                }
+
+                // The provider may have received the stable idempotency key even if
+                // local order creation rolled back. Retry only with the same key.
+                return $this->apiPurchaseError($request, 'PURCHASE_OUTCOME_UNRESOLVED', 'The purchase outcome could not be confirmed. Check order history and retry only with the same Idempotency-Key.', 500);
             }
 
             return back()->with('error', 'An unexpected error occurred. Please contact support if your wallet was debited.');
