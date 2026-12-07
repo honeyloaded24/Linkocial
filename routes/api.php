@@ -51,6 +51,10 @@ Route::prefix('v2')->middleware(['throttle:api', \App\Http\Middleware\Authentica
     Route::get('/catalog/digital-logs', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'digitalLogs']);
     Route::get('/catalog/ai-tools', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'aiTools']);
     Route::get('/catalog/data-plans', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'dataPlans']);
+    Route::get('/catalog/virtual-numbers/countries', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'virtualNumberCountries']);
+    Route::get('/catalog/virtual-numbers/products', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'virtualNumberProducts']);
+    Route::get('/catalog/virtual-numbers/quote', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'virtualNumberQuote']);
+    Route::post('/orders/virtual-numbers', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'createVirtualNumberOrder']);
     Route::post('/orders/smm', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'createSmmOrder']);
     Route::get('/orders/smm', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'smmOrders']);
     Route::get('/orders/virtual-numbers', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'virtualNumberOrders']);
