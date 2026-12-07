@@ -8,6 +8,9 @@ use App\Models\ProviderServiceMapping;
 use App\Models\Service;
 use App\Models\Order;
 use App\Models\Transaction;
+use App\Models\VirtualNumberOrder;
+use App\Http\Controllers\VirtualNumberController;
+use Illuminate\Http\Request;
 use App\Jobs\ProcessSmmOrder;
 use App\Services\ProviderRouter;
 use App\Services\SmmProviderService;
@@ -399,5 +402,160 @@ class PublicApiV2Test extends TestCase
         $this->assertTrue(Route::has('api.public-stats'));
         $this->assertFalse(Route::has('api.v1'));
         $this->assertFalse(Route::has('api.root'));
+    }
+
+    public function test_api_virtual_number_purchase_uses_existing_workflow_and_replays_idempotently(): void
+    {
+        $user = $this->apiCustomer();
+        $activationId = 'API-VN-' . uniqid();
+        $controller = \\Mockery::mock(VirtualNumberController::class);
+        $controller->shouldReceive('purchase')->once()->andReturnUsing(function (Request $request) use ($user, $activationId) {
+            $order = VirtualNumberOrder::create([
+                'user_id' => $user->id,
+                'api_order_id' => $activationId,
+                'api_idempotency_key' => $request->attributes->get('public_api_idempotency_key'),
+                'api_request_hash' => $request->attributes->get('public_api_request_hash'),
+                'phone_number' => '+12025550123',
+                'country' => 'United States',
+                'operator' => 'Server 1',
+                'server' => 'server1',
+                'product' => 'WhatsApp',
+                'cost' => 250,
+                'provider_cost' => 1,
+                'status' => 'pending',
+                'expires_at' => now()->addMinutes(20),
+            ]);
+
+            return response()->json(['success' => true, 'order' => $order]);
+        });
+        app()->instance(VirtualNumberController::class, $controller);
+
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'vn-api-order-20261207-001',
+        ];
+        $payload = [
+            'country' => '187',
+            'product' => 'WhatsApp',
+            'server' => 'server1',
+            'expected_price' => 250,
+        ];
+
+        $first = $this->withHeaders($headers)->postJson('/api/v2/orders/virtual-numbers', $payload);
+        $first->assertStatus(202)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.order.phone_number', '+12025550123')
+            ->assertJsonPath('data.order.status', 'pending')
+            ->assertJsonPath('data.idempotency_replayed', false);
+
+        $second = $this->withHeaders($headers)->postJson('/api/v2/orders/virtual-numbers', $payload);
+        $second->assertOk()
+            ->assertJsonPath('data.order.id', $first->json('data.order.id'))
+            ->assertJsonPath('data.idempotency_replayed', true);
+
+        $this->assertSame(1, VirtualNumberOrder::where('user_id', $user->id)->count());
+    }
+
+    public function test_api_virtual_number_idempotency_key_cannot_be_reused_with_different_purchase_details(): void
+    {
+        $user = $this->apiCustomer();
+        $activationId = 'API-VN-' . uniqid();
+        $controller = \\Mockery::mock(VirtualNumberController::class);
+        $controller->shouldReceive('purchase')->once()->andReturnUsing(function (Request $request) use ($user, $activationId) {
+            $order = VirtualNumberOrder::create([
+                'user_id' => $user->id,
+                'api_order_id' => $activationId,
+                'api_idempotency_key' => $request->attributes->get('public_api_idempotency_key'),
+                'api_request_hash' => $request->attributes->get('public_api_request_hash'),
+                'phone_number' => '+12025550123',
+                'country' => 'United States',
+                'operator' => 'Server 1',
+                'server' => 'server1',
+                'product' => 'WhatsApp',
+                'cost' => 250,
+                'provider_cost' => 1,
+                'status' => 'pending',
+            ]);
+
+            return response()->json(['success' => true, 'order' => $order]);
+        });
+        app()->instance(VirtualNumberController::class, $controller);
+
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'vn-api-key-payload-2026',
+        ];
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/virtual-numbers', [
+            'country' => '187',
+            'product' => 'WhatsApp',
+            'server' => 'server1',
+        ])->assertStatus(202);
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/virtual-numbers', [
+            'country' => '16',
+            'product' => 'WhatsApp',
+            'server' => 'server1',
+        ])->assertStatus(409)
+            ->assertJsonPath('error.code', 'IDEMPOTENCY_KEY_REUSED');
+
+        $this->assertSame(1, VirtualNumberOrder::where('user_id', $user->id)->count());
+    }
+
+    public function test_api_virtual_number_ambiguous_provider_outcome_is_returned_as_verification_pending(): void
+    {
+        $user = $this->apiCustomer();
+        $activationId = 'API-VN-UNRESOLVED-' . uniqid();
+        $controller = \\Mockery::mock(VirtualNumberController::class);
+        $controller->shouldReceive('purchase')->once()->andReturnUsing(function (Request $request) use ($user, $activationId) {
+            $order = VirtualNumberOrder::create([
+                'user_id' => $user->id,
+                'api_order_id' => $activationId,
+                'api_idempotency_key' => $request->attributes->get('public_api_idempotency_key'),
+                'api_request_hash' => $request->attributes->get('public_api_request_hash'),
+                'phone_number' => 'PENDING',
+                'country' => '187',
+                'operator' => 'Server 1',
+                'server' => 'server1',
+                'product' => 'WhatsApp',
+                'cost' => 250,
+                'provider_cost' => 0,
+                'status' => 'unresolved',
+            ]);
+
+            return response()->json([
+                'error' => 'Provider outcome is being verified.',
+                'order_id' => $order->id,
+                'status' => 'unresolved',
+            ], 504);
+        });
+        app()->instance(VirtualNumberController::class, $controller);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'vn-api-timeout-20261207',
+        ])->postJson('/api/v2/orders/virtual-numbers', [
+            'country' => '187',
+            'product' => 'WhatsApp',
+            'server' => 'server1',
+        ])->assertStatus(202)
+            ->assertJsonPath('data.order.status', 'unresolved')
+            ->assertJsonPath('data.provider_outcome', 'verification_required');
+
+        $this->assertSame(1, VirtualNumberOrder::where('user_id', $user->id)->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->count());
+    }
+
+    public function test_api_virtual_number_purchase_requires_idempotency_key(): void
+    {
+        $this->apiCustomer();
+
+        $this->withHeader('Authorization', 'Bearer api-smm-customer-key')
+            ->postJson('/api/v2/orders/virtual-numbers', [
+                'country' => '187',
+                'product' => 'WhatsApp',
+                'server' => 'server1',
+            ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'IDEMPOTENCY_KEY_REQUIRED');
     }
 }
