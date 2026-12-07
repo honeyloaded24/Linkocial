@@ -49,6 +49,10 @@ All monetary amounts are NGN unless a field explicitly says otherwise. Paginated
 | GET | `/catalog/digital-logs` | Digital log categories and active products |
 | GET | `/catalog/ai-tools` | AI tool products and current displayed NGN prices |
 | GET | `/catalog/data-plans` | Published VTU data-plan catalogue |
+| GET | `/catalog/virtual-numbers/countries` | Virtual-number country catalogue (server query parameter) |
+| GET | `/catalog/virtual-numbers/products` | Country-specific virtual-number services |
+| GET | `/catalog/virtual-numbers/quote` | Live price and availability quote |
+| POST | `/orders/virtual-numbers` | Purchase a virtual number (idempotency key required) |
 | POST | `/orders/smm` | Place an SMM order (idempotency key required) |
 | GET | `/orders/smm` | The authenticated user's SMM orders |
 | GET | `/orders/virtual-numbers` | The authenticated user's virtual-number orders |
@@ -60,9 +64,9 @@ Every order-history endpoint is scoped to the API key owner. Pagination metadata
 
 ## Product coverage and write operations
 
-This release enables authenticated SMM purchases in addition to account, wallet, transaction, catalogue and order-history reads. Virtual-number purchases/cancellations/resends, VTU purchases, digital-log purchases and AI-tool purchases are not enabled yet.
+This release enables authenticated SMM purchases in addition to account, wallet, transaction, catalogue and order-history reads. Virtual-number purchases are enabled through the documented v2 endpoint. Virtual-number cancellation/resend, VTU purchases, digital-log purchases and AI-tool purchases are not enabled yet.
 
-Do not treat a catalogue entry as a guarantee of live provider stock. The SMM purchase endpoint uses Linkocial's server-side pricing, wallet debit and ledger, and existing asynchronous provider router/refund job. Other write endpoints will only be enabled after they preserve the same protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
+Do not treat a catalogue entry as a guarantee of live provider stock. The SMM purchase endpoint uses Linkocial's server-side pricing, wallet debit and ledger, and existing asynchronous provider router/refund job. The virtual-number purchase endpoint reuses the existing provider purchase workflow, including its stock checks, live quote validation, wallet/ledger handling, and unresolved-outcome protections. Other write endpoints will only be enabled after they preserve the same protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
 
 ### Planned integration specifications (not enabled)
 
@@ -74,6 +78,81 @@ These documents prepare the next product integrations. They describe design requ
 - [AI Tools](public-api-v2/ai-tools.md)
 
 eSIM, gift cards, brand promotion and residential proxies are not represented as purchasable API products until their production integrations are available.
+
+## Virtual-number catalogue and purchase
+
+Virtual-number provider selection uses the `server` query/body value: `server1`, `server2`, `server3` or `server4`. The default is `server1`.
+
+### Discover countries and products
+
+```bash
+curl --get \
+  --url 'https://linkocial.com/api/v2/catalog/virtual-numbers/countries' \
+  --data-urlencode 'server=server1' \
+  --header 'Authorization: Bearer YOUR_LINKOCIAL_API_KEY'
+```
+
+```bash
+curl --get \
+  --url 'https://linkocial.com/api/v2/catalog/virtual-numbers/products' \
+  --data-urlencode 'country=187' \
+  --data-urlencode 'server=server1' \
+  --header 'Authorization: Bearer YOUR_LINKOCIAL_API_KEY'
+```
+
+Get a fresh quote immediately before purchase:
+
+```bash
+curl --get \
+  --url 'https://linkocial.com/api/v2/catalog/virtual-numbers/quote' \
+  --data-urlencode 'country=187' \
+  --data-urlencode 'product=WhatsApp' \
+  --data-urlencode 'server=server1' \
+  --header 'Authorization: Bearer YOUR_LINKOCIAL_API_KEY'
+```
+
+The quote is informational and can change. The purchase flow independently revalidates live price and stock; do not rely on a cached quote as a reservation.
+
+### Purchase a virtual number
+
+```http
+POST /api/v2/orders/virtual-numbers
+Authorization: Bearer YOUR_LINKOCIAL_API_KEY
+Idempotency-Key: vn-order-unique-20261207-001
+Accept: application/json
+Content-Type: application/json
+```
+
+```json
+{
+  "country": "187",
+  "product": "WhatsApp",
+  "server": "server1",
+  "expected_price": 250.00
+}
+```
+
+- `country` and `product` must match the selected provider catalogue.
+- `server` is optional and defaults to `server1`.
+- `expected_price` is optional. When supplied, the existing purchase flow requires reconfirmation if the live customer price has materially increased.
+- A new purchase returns HTTP 202 Accepted with the Linkocial order ID, number details and status.
+- An ambiguous provider timeout returns HTTP 202 with `provider_outcome=verification_required` and an `unresolved` order. Keep using the same idempotency key for retries; do not submit a new key while the provider outcome is unresolved.
+- A repeated identical request replays the existing order without creating another purchase. Reusing the key with different request details returns HTTP 409.
+
+### Virtual-number purchase errors
+
+| HTTP | Error code | Meaning |
+|---|---|---|
+| 402 | INSUFFICIENT_BALANCE | Wallet balance is insufficient |
+| 409 | NUMBER_UNAVAILABLE_OR_CONFLICT | Stock is unavailable, quote changed, or the order conflicts with a provider state |
+| 422 | IDEMPOTENCY_KEY_REQUIRED | Missing or invalid idempotency key |
+| 422 | VALIDATION_ERROR | Invalid country, product, server or price input |
+| 429 | PURCHASE_IN_PROGRESS | Another purchase for this account is already being processed |
+| 503 | PROVIDER_UNAVAILABLE | Live availability or provider service could not be confirmed |
+
+The existing purchase flow preserves ambiguous provider outcomes for reconciliation rather than blindly retrying or refunding. When the provider confirms that no purchase occurred, the existing failure path removes the provisional purchase attempt and debit ledger row rather than recording a customer refund.
+
+Virtual-number cancellation and resend/reuse are **not yet enabled** through the public API. Use the Linkocial dashboard for those actions.
 
 ## Place an SMM order
 
