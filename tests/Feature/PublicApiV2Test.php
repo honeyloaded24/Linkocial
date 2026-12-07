@@ -206,6 +206,52 @@ class PublicApiV2Test extends TestCase
             ->assertJsonMissingPath('data.api_key');
     }
 
+    public function test_v2_authenticates_hashed_api_keys_without_exposing_them_on_the_user_model(): void
+    {
+        $user = User::factory()->create([
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+        $plainKey = 'new-hashed-linkocial-api-key';
+        $user->forceFill([
+            'api_key' => null,
+            'api_key_hash' => hash('sha256', $plainKey),
+        ])->save();
+
+        $this->withHeader('Authorization', 'Bearer ' . $plainKey)
+            ->getJson('/api/v2/account')
+            ->assertOk()
+            ->assertJsonPath('data.id', $user->id)
+            ->assertJsonMissingPath('data.api_key')
+            ->assertJsonMissingPath('data.api_key_hash');
+
+        $this->assertSame(hash('sha256', $plainKey), $user->fresh()->api_key_hash);
+        $this->assertNull($user->fresh()->api_key);
+        $this->assertArrayNotHasKey('api_key', $user->fresh()->toArray());
+        $this->assertArrayNotHasKey('api_key_hash', $user->fresh()->toArray());
+    }
+
+    public function test_v2_upgrades_a_legacy_plaintext_api_key_after_successful_authentication(): void
+    {
+        $user = User::factory()->create([
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+        $legacyKey = 'legacy-linkocial-api-key';
+        $user->forceFill([
+            'api_key' => $legacyKey,
+            'api_key_hash' => null,
+        ])->save();
+
+        $this->withHeader('Authorization', 'Bearer ' . $legacyKey)
+            ->getJson('/api/v2/account')
+            ->assertOk()
+            ->assertJsonPath('data.id', $user->id);
+
+        $this->assertSame(hash('sha256', $legacyKey), $user->fresh()->api_key_hash);
+        $this->assertNull($user->fresh()->api_key);
+    }
+
     public function test_v2_rejects_unverified_accounts(): void
     {
         $user = User::factory()->create();
@@ -280,6 +326,61 @@ class PublicApiV2Test extends TestCase
         ]);
 
         return $service;
+    }
+
+    public function test_pending_api_smm_orders_are_recovered_by_the_scheduled_dispatch_command(): void
+    {
+        Queue::fake();
+        $user = $this->apiCustomer();
+        $service = $this->activeSmmService();
+
+        $order = Order::create([
+            'user_id' => $user->id,
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/recovery',
+            'quantity' => 100,
+            'charge' => 100,
+            'status' => 'pending',
+            'api_idempotency_key' => 'smm-recovery-order-2026',
+            'api_dispatch_attempted_at' => null,
+        ]);
+
+        $this->artisan('smm:dispatch-pending-api-orders')->assertExitCode(0);
+
+        Queue::assertPushed(ProcessSmmOrder::class, fn ($job) => $job->order->id === $order->id);
+        $this->assertNotNull($order->fresh()->api_dispatch_attempted_at);
+    }
+
+    public function test_dispatch_recovery_retries_stale_attempts_but_skips_recently_dispatched_orders(): void
+    {
+        Queue::fake();
+        $user = $this->apiCustomer();
+        $service = $this->activeSmmService();
+
+        $stale = Order::create([
+            'user_id' => $user->id, 'service_id' => $service->id,
+            'link' => 'https://instagram.com/stale', 'quantity' => 100,
+            'charge' => 100, 'status' => 'pending',
+            'api_idempotency_key' => 'smm-stale-recovery-2026',
+            'api_dispatch_attempted_at' => now()->subMinutes(6),
+        ]);
+        $recent = Order::create([
+            'user_id' => $user->id, 'service_id' => $service->id,
+            'link' => 'https://instagram.com/recent', 'quantity' => 100,
+            'charge' => 100, 'status' => 'pending',
+            'api_idempotency_key' => 'smm-recent-recovery-2026',
+            'api_dispatch_attempted_at' => now()->subMinute(),
+        ]);
+
+        $this->artisan('smm:dispatch-pending-api-orders')->assertExitCode(0);
+
+        Queue::assertPushed(ProcessSmmOrder::class, 1);
+        Queue::assertPushed(ProcessSmmOrder::class, fn ($job) => $job->order->id === $stale->id);
+        $this->assertNotNull($recent->fresh()->api_dispatch_attempted_at);
+        $this->assertSame(
+            $recent->api_dispatch_attempted_at->toDateTimeString(),
+            $recent->fresh()->api_dispatch_attempted_at->toDateTimeString()
+        );
     }
 
     public function test_api_smm_purchase_debits_wallet_records_ledger_and_queues_existing_provider_job(): void
