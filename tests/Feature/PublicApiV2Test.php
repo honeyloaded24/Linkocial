@@ -1,10 +1,11 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+use App\\Models\\User;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\Route;
+use Tests\\TestCase;
 
 class PublicApiV2Test extends TestCase
 {
@@ -67,5 +68,24 @@ class PublicApiV2Test extends TestCase
             ->getJson('/api/v2/account')
             ->assertForbidden()
             ->assertJsonPath('error.code', 'ACCOUNT_INACTIVE');
+    }
+
+    public function test_legacy_reseller_routes_are_retired_but_public_stats_remains(): void
+    {
+        $this->postJson('/api/v1', ['action' => 'services'])
+            ->assertStatus(410)
+            ->assertJsonPath('error.code', 'API_VERSION_RETIRED');
+
+        $this->postJson('/api', ['action' => 'services'])
+            ->assertStatus(410)
+            ->assertJsonPath('error.code', 'API_VERSION_RETIRED');
+
+        $this->postJson('/v1', ['action' => 'services'])
+            ->assertStatus(410)
+            ->assertJsonPath('error.code', 'API_VERSION_RETIRED');
+
+        $this->assertTrue(Route::has('api.public-stats'));
+        $this->assertFalse(Route::has('api.v1'));
+        $this->assertFalse(Route::has('api.root'));
     }
 }

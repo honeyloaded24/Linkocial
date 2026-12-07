@@ -2,28 +2,28 @@
 
 Base URL: `https://linkocial.com/api/v2`
 
-This is a versioned JSON API for third-party integrations. It uses the API key already available in the user's Linkocial profile. The existing SMM reseller API at `/api/v1` is retained separately and is not changed by v2.
+Linkocial v2 is the **single public integration API**. The legacy SMM reseller protocol and its aliases have been retired. All integrations must use the versioned v2 contract.
 
 ## Authentication
 
-Send the existing API key in the HTTP Authorization header:
+Send the existing API key from the Linkocial profile in the HTTP Authorization header:
 
 ```http
 Authorization: Bearer YOUR_LINKOCIAL_API_KEY
 Accept: application/json
 ```
 
-The account must be active and its email verified. Do not put API keys in URLs, browser code, source control, or logs. Rotate the key from the Linkocial profile if it is exposed.
+The account must be active and its email verified. Never put API keys in URLs, browser code, source control, or logs. Rotate the key from the Linkocial profile if it is exposed.
 
 ## Response format
 
-Successful v2 responses use:
+Successful responses:
 
 ```json
 { "success": true, "data": {} }
 ```
 
-Errors use:
+Errors:
 
 ```json
 {
@@ -35,7 +35,7 @@ Errors use:
 }
 ```
 
-All amounts are in NGN unless a field explicitly says otherwise. Paginated resources accept `per_page` from 1 to 100.
+All monetary amounts are NGN unless a field explicitly says otherwise. Paginated endpoints accept `per_page` from 1 to 100.
 
 ## Available endpoints
 
@@ -55,13 +55,13 @@ All amounts are in NGN unless a field explicitly says otherwise. Paginated resou
 | GET | `/orders/digital-logs` | The authenticated user's digital-log orders |
 | GET | `/orders/ai-tools` | The authenticated user's AI-tool orders |
 
-Every order-history endpoint is scoped to the API key owner. Pagination metadata is returned by Laravel's paginator inside `data`.
+Every order-history endpoint is scoped to the API key owner. Pagination metadata is returned inside `data`.
 
-## Product coverage and purchase operations
+## Product coverage and write operations
 
-The first v2 release establishes authenticated read access to account, wallet, catalogue and order-history data. Purchase, cancellation, resend, validation, top-up, withdrawal and payment-initiation operations are **not enabled in this release**. Do not treat a catalogue entry as a guarantee of live provider stock.
+This release provides authenticated account, wallet, transaction, catalogue and order-history reads for the products listed above. **Purchase and account-changing operations are not enabled yet.** This includes SMM purchases, virtual-number purchases/cancellations/resends, VTU purchases, digital-log purchases and AI-tool purchases.
 
-These write operations are being integrated separately by product. They must use Linkocial's existing provider checks, server-side pricing, wallet debit/ledger handling, idempotency, provider outcome verification and refund/concurrency protections. In particular, virtual-number cancellation and VTU refunds must retain their provider-confirmation safeguards. Until a write endpoint appears in this document as enabled, use the existing authenticated Linkocial dashboard.
+Do not treat a catalogue entry as a guarantee of live provider stock. Write endpoints will only be enabled after they reuse the existing Linkocial purchase services and preserve server-side pricing, wallet debit and ledger integrity, idempotency, provider outcome verification, and refund/concurrency protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
 
 eSIM, gift cards, brand promotion and residential proxies are not represented as purchasable API products until their production integrations are available.
 
@@ -74,6 +74,12 @@ curl --request GET \
   --header 'Accept: application/json'
 ```
 
-## Legacy API
+## Legacy endpoint retirement
 
-The existing SMM reseller API remains available at `https://linkocial.com/api/v1` with its established protocol. Existing integrations should continue using their current endpoint and payloads.
+The former SMM reseller API no longer accepts requests:
+
+- `/api/v1` returns HTTP `410 Gone`.
+- `/api` (the former root alias) returns HTTP `410 Gone`.
+- `/v1` (the former direct alias) returns HTTP `410 Gone`.
+
+The separate `/api/v1/public-stats` marketing statistics endpoint is not part of the reseller API and remains available.
