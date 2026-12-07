@@ -157,7 +157,7 @@ paths:
           description: Provider country catalogue
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/VirtualNumberCountriesResponse'}
         '422':
           description: Invalid provider
           content:
@@ -182,7 +182,7 @@ paths:
           description: Country-specific products
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/VirtualNumberProductsResponse'}
         '422':
           description: Invalid query
           content:
@@ -217,7 +217,7 @@ paths:
           description: Live quote
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/VirtualNumberQuoteResponse'}
         '422':
           description: Invalid query
           content:
@@ -873,10 +873,10 @@ components:
               properties:
                 available: {type: boolean}
                 plans:
-                  type: array
-                  items:
-                    type: object
-                    additionalProperties: true
+                  type: object
+                  additionalProperties:
+                    type: array
+                    items: {$ref: '#/components/schemas/VtuDataPlan'}
     SmmOrderHistoryResponse:
       allOf:
         - $ref: '#/components/schemas/SuccessEnvelope'
@@ -1148,6 +1148,72 @@ components:
                     properties:
                       item_index: {type: integer}
                       credential: {type: string}
+    VirtualNumberCountriesResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+                properties:
+                  ID: {type: [string, integer]}
+                  id: {type: [string, integer]}
+                  name: {type: string}
+                  cc: {type: [string, integer]}
+    VirtualNumberProductsResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                required: [id, name, price, formatted_price]
+                properties:
+                  id: {type: [string, integer]}
+                  name: {type: string}
+                  price: {type: number}
+                  formatted_price: {type: string}
+    VirtualNumberQuoteResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [success, server, country, product_id, service_name, wholesale_price, stock, quote_price, formatted_quote, user_balance, sufficient_balance, remaining_balance, shortfall, quote_timestamp]
+              properties:
+                success: {type: boolean, const: true}
+                server: {type: string, enum: [server1, server2, server3, server4]}
+                country: {type: [string, integer]}
+                product_id: {type: [string, integer]}
+                service_name: {type: string}
+                wholesale_price: {type: number}
+                stock: {type: [integer, 'null']}
+                success_rate: {type: [number, string, 'null']}
+                quote_price: {type: number}
+                formatted_quote: {type: string}
+                markup_fee: {type: number}
+                formatted_markup: {type: string}
+                user_balance: {type: number}
+                formatted_balance: {type: string}
+                sufficient_balance: {type: boolean}
+                remaining_balance: {type: number}
+                formatted_remaining: {type: string}
+                shortfall: {type: number}
+                formatted_shortfall: {type: string}
+                quote_timestamp: {type: integer}
+    VtuDataPlan:
+      type: object
+      required: [id, name, price]
+      properties:
+        id: {type: [string, integer]}
+        name: {type: string}
+        price: {type: number}
     RateLimitEnvelope:
       type: object
       required: [message]
