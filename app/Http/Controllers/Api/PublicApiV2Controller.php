@@ -534,6 +534,10 @@ class PublicApiV2Controller extends Controller
         $message = is_array($body)
             ? (string) ($body['error'] ?? $body['message'] ?? 'The virtual-number purchase could not be completed.')
             : 'The virtual-number purchase could not be completed.';
+        $message = trim(html_entity_decode(strip_tags($message), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($message === '') {
+            $message = 'The virtual-number purchase could not be completed.';
+        }
         $code = match ($status) {
             402 => 'INSUFFICIENT_BALANCE',
             409 => 'NUMBER_UNAVAILABLE_OR_CONFLICT',
