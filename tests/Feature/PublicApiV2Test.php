@@ -13,6 +13,11 @@ use App\Http\Controllers\VirtualNumberController;
 use App\Http\Controllers\VtuController;
 use App\Services\GongozconceptApi;
 use App\Models\VtuOrder;
+use App\Models\LogProduct;
+use App\Models\LogItem;
+use App\Models\LogOrder;
+use App\Models\Setting;
+use App\Models\ProductPricingSetting;
 use Illuminate\Http\Request;
 use App\Jobs\ProcessSmmOrder;
 use App\Services\ProviderRouter;
@@ -787,5 +792,258 @@ class PublicApiV2Test extends TestCase
         $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
         $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'credit')->where('transaction_type', 'vtu_refund')->count());
     }
+
+
+    private function localDigitalLogProduct(int $stock = 1, float $price = 1500): LogProduct
+    {
+        return LogProduct::create([
+            'type' => 'local',
+            'name' => 'Local Digital Log',
+            'unit_price' => $price,
+            'our_price' => $price,
+            'in_stock' => $stock,
+            'is_active' => true,
+        ]);
+    }
+
+    private function rakibDigitalLogProduct(int $stock = 5): LogProduct
+    {
+        Setting::clearCache();
+        Setting::set('rakibsocials_api_key', 'test-rakib-api-key');
+        ProductPricingSetting::updateOrCreate(
+            ['product_key' => 'logs'],
+            [
+                'currency' => 'NGN',
+                'fix_rate' => 1500,
+                'pricing_mode' => 'percentage',
+                'percentage_markup' => 0,
+                'fixed_markup' => 0,
+                'rounding_rule' => '2_decimal',
+            ]
+        );
+
+        return LogProduct::create([
+            'type' => 'api',
+            'api_product_id' => 123,
+            'api_product_key' => 'rakibsocials:123',
+            'name' => 'Rakib Digital Log',
+            'base_api_price' => 1000,
+            'unit_price' => 1000,
+            'our_price' => 0,
+            'in_stock' => $stock,
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_digital_log_api_local_purchase_delivers_inventory_and_replays_without_second_debit(): void
+    {
+        $user = $this->apiCustomer(5000);
+        $product = $this->localDigitalLogProduct();
+        LogItem::create([
+            'log_product_id' => $product->id,
+            'content' => 'LOGIN|PASSWORD|RECOVERY',
+            'is_sold' => false,
+        ]);
+
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'digital-local-order-2026',
+        ];
+        $payload = ['product_id' => $product->id, 'quantity' => 1];
+
+        $first = $this->withHeaders($headers)->postJson('/api/v2/orders/digital-logs', $payload);
+        $first->assertStatus(202)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.order.status', 'completed')
+            ->assertJsonPath('data.idempotency_replayed', false)
+            ->assertJsonPath('data.delivered_items.0.details', 'LOGIN|PASSWORD|RECOVERY');
+
+        $orderId = $first->json('data.order.id');
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/digital-logs', $payload)
+            ->assertStatus(200)
+            ->assertJsonPath('data.order.id', $orderId)
+            ->assertJsonPath('data.idempotency_replayed', true)
+            ->assertJsonPath('data.delivered_items.0.details', 'LOGIN|PASSWORD|RECOVERY');
+
+        $this->assertSame(1, LogOrder::where('user_id', $user->id)->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->where('transaction_type', 'log_purchase')->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
+        $this->assertEquals(3500.00, (float) $user->fresh()->balance);
+        $this->assertTrue(LogItem::where('log_product_id', $product->id)->first()->is_sold);
+        $this->assertSame(0, (int) $product->fresh()->in_stock);
+    }
+
+    public function test_digital_log_api_rejects_idempotency_key_reuse_with_different_purchase_details(): void
+    {
+        $user = $this->apiCustomer(5000);
+        $product = $this->localDigitalLogProduct(2);
+        foreach (['FIRST-ITEM', 'SECOND-ITEM'] as $content) {
+            LogItem::create(['log_product_id' => $product->id, 'content' => $content, 'is_sold' => false]);
+        }
+
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'digital-key-payload-2026',
+        ];
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/digital-logs', [
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ])->assertStatus(202);
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/digital-logs', [
+            'product_id' => $product->id,
+            'quantity' => 2,
+        ])->assertStatus(409)
+            ->assertJsonPath('error.code', 'IDEMPOTENCY_KEY_REUSED');
+
+        $this->assertSame(1, LogOrder::where('user_id', $user->id)->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+    }
+
+    public function test_digital_log_api_rakib_success_returns_credentials_and_replay_does_not_call_supplier_twice(): void
+    {
+        $user = $this->apiCustomer(5000);
+        $product = $this->rakibDigitalLogProduct();
+
+        Http::fake([
+            'rakibsocials.com/api/v1/buy' => Http::response([
+                'order_id' => 77213,
+                'product' => 'Rakib Digital Log',
+                'quantity' => 1,
+                'charge' => '700.00',
+                'keys' => ['EMAIL|PASSWORD'],
+            ], 201),
+        ]);
+
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'digital-rakib-success-2026',
+        ];
+        $payload = ['product_id' => $product->id, 'quantity' => 1];
+
+        $first = $this->withHeaders($headers)->postJson('/api/v2/orders/digital-logs', $payload);
+        $first->assertStatus(202)
+            ->assertJsonPath('data.order.status', 'completed')
+            ->assertJsonPath('data.delivered_items.0.details', 'EMAIL|PASSWORD')
+            ->assertJsonMissingPath('data.order.provider_order_id');
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/digital-logs', $payload)
+            ->assertStatus(200)
+            ->assertJsonPath('data.order.id', $first->json('data.order.id'))
+            ->assertJsonPath('data.delivered_items.0.details', 'EMAIL|PASSWORD');
+
+        Http::assertSentCount(1);
+        $this->assertSame(1, LogOrder::where('user_id', $user->id)->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
+        $this->assertEquals(4000.00, (float) $user->fresh()->balance);
+    }
+
+    public function test_digital_log_api_ambiguous_rakib_result_remains_processing_without_refund(): void
+    {
+        $user = $this->apiCustomer(5000);
+        $this->rakibDigitalLogProduct();
+
+        Http::fake([
+            'rakibsocials.com/api/v1/buy' => Http::response([
+                'error' => 'gateway_timeout',
+                'detail' => 'Provider outcome cannot be confirmed.',
+            ], 500),
+        ]);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'digital-rakib-ambiguous-2026',
+        ])->postJson('/api/v2/orders/digital-logs', [
+            'product_id' => LogProduct::where('api_product_key', 'rakibsocials:123')->value('id'),
+            'quantity' => 1,
+        ])->assertStatus(202)
+            ->assertJsonPath('data.order.status', 'processing')
+            ->assertJsonPath('data.provider_outcome', 'verification_required');
+
+        $this->assertEquals(4000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
+    }
+
+    public function test_digital_log_api_definitive_rakib_rejection_uses_existing_refund_once(): void
+    {
+        $user = $this->apiCustomer(5000);
+        $product = $this->rakibDigitalLogProduct();
+
+        Http::fake([
+            'rakibsocials.com/api/v1/buy' => Http::response([
+                'error' => 'insufficient_balance',
+                'detail' => 'Provider balance is insufficient.',
+            ], 402),
+        ]);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'digital-rakib-failure-2026',
+        ])->postJson('/api/v2/orders/digital-logs', [
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'PROVIDER_REJECTED')
+            ->assertJsonPath('error.details.order.status', 'failed');
+
+        $order = LogOrder::where('user_id', $user->id)->firstOrFail();
+        $this->assertEquals(5000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'credit')->where('transaction_type', 'log_refund')->count());
+
+        // A retry of the same rejected purchase replays the failed order and never refunds twice.
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'digital-rakib-failure-2026',
+        ])->postJson('/api/v2/orders/digital-logs', [
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ])->assertStatus(422)
+            ->assertJsonPath('error.details.order.id', $order->id);
+
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'credit')->where('transaction_type', 'log_refund')->count());
+    }
+
+    public function test_digital_log_api_insufficient_balance_or_missing_local_stock_creates_no_order_or_ledger_entry(): void
+    {
+        $poorUser = $this->apiCustomer(500);
+        $product = $this->localDigitalLogProduct(1, 1500);
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'digital-insufficient-balance-2026',
+        ];
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/digital-logs', [
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ])->assertStatus(402)
+            ->assertJsonPath('error.code', 'INSUFFICIENT_BALANCE');
+
+        $this->assertSame(0, LogOrder::where('user_id', $poorUser->id)->count());
+        $this->assertSame(0, Transaction::where('user_id', $poorUser->id)->count());
+
+        $stockUser = User::factory()->create([
+            'balance' => 5000,
+            'is_active' => true,
+            'email_verified_at' => now(),
+            'api_key' => 'api-digital-stock-customer-key',
+        ]);
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-digital-stock-customer-key',
+            'Idempotency-Key' => 'digital-no-local-stock-2026',
+        ])->postJson('/api/v2/orders/digital-logs', [
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'PURCHASE_NOT_CREATED');
+
+        $this->assertSame(0, LogOrder::where('user_id', $stockUser->id)->count());
+        $this->assertSame(0, Transaction::where('user_id', $stockUser->id)->count());
+    }
+
 
 }
