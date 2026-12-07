@@ -885,7 +885,7 @@ components:
             data: {$ref: '#/components/schemas/SmmOrderPaginator'}
     SmmOrderPaginator:
       allOf:
-        - $ref: '#/components/schemas/TransactionPaginator'
+        - $ref: '#/components/schemas/PaginationEnvelope'
         - type: object
           properties:
             data:
@@ -933,7 +933,7 @@ components:
           properties:
             data:
               allOf:
-                - $ref: '#/components/schemas/TransactionPaginator'
+                - $ref: '#/components/schemas/PaginationEnvelope'
                 - type: object
                   properties:
                     data:
@@ -987,7 +987,7 @@ components:
           properties:
             data:
               allOf:
-                - $ref: '#/components/schemas/TransactionPaginator'
+                - $ref: '#/components/schemas/PaginationEnvelope'
                 - type: object
                   properties:
                     data:
@@ -1034,7 +1034,7 @@ components:
           properties:
             data:
               allOf:
-                - $ref: '#/components/schemas/TransactionPaginator'
+                - $ref: '#/components/schemas/PaginationEnvelope'
                 - type: object
                   properties:
                     data:
@@ -1090,7 +1090,7 @@ components:
           properties:
             data:
               allOf:
-                - $ref: '#/components/schemas/TransactionPaginator'
+                - $ref: '#/components/schemas/PaginationEnvelope'
                 - type: object
                   properties:
                     data:
