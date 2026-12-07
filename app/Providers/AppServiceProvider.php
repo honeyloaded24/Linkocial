@@ -29,9 +29,15 @@ class AppServiceProvider extends ServiceProvider
 
         \Illuminate\Support\Facades\Gate::policy(\App\Models\GiftCardOrder::class, \App\Policies\GiftCardOrderPolicy::class);
 
-        // Standard API Rate Limiter
+        // Standard API Rate Limiter.
+        // Never use caller-controlled query/body input as the bucket identity:
+        // a client could rotate that value to bypass the per-client limit.
         \Illuminate\Support\Facades\RateLimiter::for('api', function (\Illuminate\Http\Request $request) {
-            $identifier = $request->input('key') ?: $request->bearerToken() ?: $request->ip();
+            $bearerToken = trim((string) $request->bearerToken());
+            $identifier = $bearerToken !== ''
+                ? 'token:' . hash('sha256', $bearerToken)
+                : 'ip:' . (string) $request->ip();
+
             return \Illuminate\Cache\RateLimiting\Limit::perMinute(300)->by($identifier);
         });
 
