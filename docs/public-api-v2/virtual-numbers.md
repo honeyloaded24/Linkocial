@@ -1,4 +1,4 @@
-# Public API v2 — Virtual Numbers (Planned)
+# Public API v2 — Virtual Numbers
 
 > **Status: Purchase enabled.** Public v2 now supports country/product discovery, live quotes and idempotent virtual-number purchase. Cancellation and resend/reuse remain dashboard-only.
 
@@ -9,7 +9,7 @@
 - The API key owner must have an active, email-verified account.
 - JSON success and error envelopes follow [the v2 reference](../public-api-v2.md).
 - Monetary values are NGN unless a field explicitly states another currency.
-- Proposed purchase requests should require an `Idempotency-Key`; retry the same key only for the exact same intended purchase.
+- Every purchase request requires an `Idempotency-Key`; retry the same key only for the exact same intended purchase.
 
 ## Enabled catalogue and purchase endpoints
 
@@ -20,7 +20,7 @@
 | GET | `/catalog/virtual-numbers/quote` | Enabled; live quote, not a stock reservation |
 | POST | `/orders/virtual-numbers` | Enabled; requires `Idempotency-Key` |
 
-The purchase body accepts `country`, `product`, optional `server` (server1–server4, default server1), and optional `expected_price`. See the [main v2 API reference](../public-api-v2.md) for request examples and response/error behavior.
+The purchase body accepts `country` and `product`, optional `server` (`server1`–`server4`, default `server1`), and optional `expected_price` in NGN. The request must include `Idempotency-Key`. See the [main v2 API reference](../public-api-v2.md) for request examples and response/error behavior.
 
 ## Existing read endpoint
 
@@ -39,30 +39,41 @@ The following route is a design target, not an active route:
 
 Cancellation and resend/reuse remain unavailable through the public API. Do not integrate against these proposed routes yet.
 
-## Contract requirements before enabling
+## Purchase guarantees
 
-1. Validate service, country, availability and displayed price server-side. A catalogue item must not be treated as guaranteed live stock.
-2. Do not debit the wallet until the purchase flow has a confirmed provider purchase outcome. If the provider confirms that no number was purchased, create no debit, credit, or wallet-ledger entry.
-3. If the provider outcome is ambiguous (timeout, connection loss or uncertain server response), retain a recoverable pending state and reconcile with the provider. Do not interpret an ambiguous result as a definitive failure and automatically refund or submit a second purchase.
-4. On cancellation, query/verify provider state first. If an SMS/code has arrived, cancellation must not incorrectly refund the user.
-5. Apply expiry and no-code refund rules only after checking the provider's authoritative state and the configured product policy.
-6. Make purchase, cancellation, expiry and refund processing race-safe and idempotent. A refund must never be applied twice.
-7. Preserve the existing wallet transaction/ledger invariants and expose an order status that clients can poll through the existing history endpoint.
-8. Never expose provider credentials or internal provider error payloads to API clients.
+1. The API calls the existing virtual-number purchase workflow. It validates provider service, country, live stock and current price server-side; a catalogue or quote is not a stock reservation.
+2. The existing workflow records a provisional wallet debit and purchase attempt atomically before contacting the provider. If the provider confirms that no purchase occurred, the existing no-purchase path restores the balance and removes the provisional attempt and debit ledger row; it does not create a customer refund credit.
+3. If the provider outcome is ambiguous (timeout, connection loss, incomplete activation response or uncertain server result), the attempt remains recoverable as `unresolved`. Funds are retained for reconciliation; the API does not automatically refund or submit a second provider purchase.
+4. API idempotency is persisted against the virtual-number order and tied to a hash of the request details. An identical retry replays the existing order; reusing the key with different details returns HTTP 409.
+5. Order responses are scoped to the API-key owner. Provider credentials and internal provider diagnostics are not returned.
+6. Cancellation, resend/reuse and expiry refund actions continue to use the existing dashboard workflow and are not public v2 write operations yet. Existing provider verification, SMS-arrival race protection and duplicate-refund controls remain unchanged.
 
-## Request/response schema
+## Request schema
 
-**Not finalized.** Service identifiers, country identifiers, rental duration, reuse options, provider-specific fields, response status values and lifecycle timestamps must be derived from the existing Linkocial virtual-number implementation and provider adapters before this contract is frozen.
+| Field | Required | Description |
+|---|---|---|
+| `country` | Yes | Country ID from the selected provider's country catalogue |
+| `product` | Yes | Service ID/name from the selected provider's product catalogue |
+| `server` | No | `server1`, `server2`, `server3` or `server4`; defaults to `server1` |
+| `expected_price` | No | Previously displayed customer price in NGN; the server still recalculates the live price |
 
-## Error contract to define during implementation
+## Purchase response
 
-The implementation must distinguish validation errors, unavailable stock, insufficient wallet balance, invalid order state, confirmed provider rejection, and ambiguous provider outcomes. HTTP status and stable error codes must be documented from the implemented behavior; do not collapse ambiguous outcomes into ordinary purchase failures.
+A new request returns HTTP 202 with `data.order`, containing `id`, `phone_number`, `country`, `operator`, `server`, `product`, `charge`, `currency`, `status`, `sms_code`, `sms_text`, `expires_at` and `created_at`. The response also includes `idempotency_replayed`. An ambiguous provider result is returned as HTTP 202 with `provider_outcome=verification_required` and order status `unresolved`. An identical replay returns HTTP 200.
 
-## Enablement checklist
+## Purchase error codes
 
-- [ ] Audit existing virtual-number purchase and provider adapter flows.
-- [ ] Define request/response fields from verified implementation.
-- [ ] Add idempotency and concurrency protections.
-- [ ] Add tests for unavailable stock, provider rejection, ambiguous timeout, code-arrival/cancel race, expiry, duplicate refund and ledger reconciliation.
-- [ ] Verify API-key user scoping and ensure provider secrets are never returned.
-- [ ] Update the main v2 reference and in-app docs only after the endpoint is implemented and tested.
+| HTTP | Error code | Meaning |
+|---|---|---|
+| 402 | `INSUFFICIENT_BALANCE` | Wallet balance is insufficient |
+| 409 | `NUMBER_UNAVAILABLE_OR_CONFLICT` | Stock is unavailable, the live quote changed, or provider/order state conflicts |
+| 422 | `IDEMPOTENCY_KEY_REQUIRED` | Missing or invalid idempotency key |
+| 422 | `VALIDATION_ERROR` | Invalid purchase input |
+| 429 | `PURCHASE_IN_PROGRESS` | Another purchase is already processing for the user |
+| 503 | `PROVIDER_UNAVAILABLE` | Live availability/provider service could not be confirmed |
+
+## Remaining work
+
+- [ ] Add public API cancellation only after its provider verification and refund behavior is contract-tested.
+- [ ] Add public API resend/reuse only after its provider-specific fee, idempotency and SMS-delivery behavior is contract-tested.
+- [ ] Keep the existing dashboard cancellation, resend, expiry and refund protections unchanged.
