@@ -16,6 +16,8 @@ use App\Models\VtuOrder;
 use App\Models\LogProduct;
 use App\Models\LogItem;
 use App\Models\LogOrder;
+use App\Models\AiToolOrder;
+use App\Models\AiToolProduct;
 use App\Models\Setting;
 use App\Models\ProductPricingSetting;
 use Illuminate\Http\Request;
@@ -1044,6 +1046,256 @@ class PublicApiV2Test extends TestCase
 
         $this->assertSame(0, LogOrder::where('user_id', $stockUser->id)->count());
         $this->assertSame(0, Transaction::where('user_id', $stockUser->id)->count());
+    }
+
+
+
+    private function aiToolProduct(string $provider = 'pixelsub', float $priceUsdt = 2.0, int $maxQuantity = 2): AiToolProduct
+    {
+        return AiToolProduct::create([
+            'provider_product_id' => $provider === 'pixelsub' ? 'pixelsub:5' : 'alaric-tool-5',
+            'provider' => $provider,
+            'name' => ucfirst($provider) . ' API Test Product',
+            'slug' => $provider . '-api-test-product',
+            'description' => 'Test product for public API purchase.',
+            'price_usdt' => $priceUsdt,
+            'currency' => 'USDT',
+            'in_stock' => true,
+            'stock' => 10,
+            'max_quantity' => $maxQuantity,
+            'fulfillment' => 'on_demand',
+            'is_active' => true,
+        ]);
+    }
+
+    private function configureAiToolPricing(string $provider = 'pixelsub'): void
+    {
+        Setting::set('usdt_to_ngn_rate', 1500.0);
+        Setting::set('markup_ai_tools', 0.0);
+        Setting::set('pixelsub_api_key', 'pixelsub-test-key');
+        Setting::set('alaric_api_key', 'alaric-test-key');
+    }
+
+    public function test_ai_tool_api_purchase_uses_pixelsub_and_replay_returns_same_credentials_without_second_debit(): void
+    {
+        $user = $this->apiCustomer(10000);
+        $this->configureAiToolPricing();
+        $product = $this->aiToolProduct('pixelsub', 2.0);
+
+        Queue::fake();
+        Http::fake([
+            'https://pixelsub-production-f248.up.railway.app/api/v1/orders' => Http::response([
+                'success' => true,
+                'data' => [
+                    'id' => 'pixelsub-api-order-901',
+                    'status' => 'COMPLETED',
+                    'items' => [['delivered' => 'PIXELSUB-API-CREDENTIAL']],
+                ],
+            ], 200),
+        ]);
+
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'ai-tool-pixelsub-order-2026',
+        ];
+        $payload = ['product_id' => $product->id, 'quantity' => 1];
+
+        $first = $this->withHeaders($headers)->postJson('/api/v2/orders/ai-tools', $payload);
+        $first->assertStatus(202)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.order.status', 'completed')
+            ->assertJsonPath('data.order.provider', 'pixelsub')
+            ->assertJsonPath('data.idempotency_replayed', false)
+            ->assertJsonPath('data.delivered_items.0.credential', 'PIXELSUB-API-CREDENTIAL')
+            ->assertJsonMissingPath('data.order.provider_order_id');
+
+        $orderId = $first->json('data.order.id');
+        $order = AiToolOrder::findOrFail($orderId);
+        $this->assertSame(64, strlen($order->idempotency_key));
+        $this->assertNotNull($order->api_request_hash);
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/ai-tools', $payload)
+            ->assertStatus(200)
+            ->assertJsonPath('data.order.id', $orderId)
+            ->assertJsonPath('data.idempotency_replayed', true)
+            ->assertJsonPath('data.delivered_items.0.credential', 'PIXELSUB-API-CREDENTIAL');
+
+        $this->assertSame(1, AiToolOrder::where('user_id', $user->id)->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->where('transaction_type', 'ai_tools')->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
+        $this->assertEquals(7000.00, (float) $user->fresh()->balance);
+
+        Http::assertSentCount(1);
+        Http::assertSent(function ($request) use ($order) {
+            return $request->url() === 'https://pixelsub-production-f248.up.railway.app/api/v1/orders'
+                && $request->hasHeader('X-API-Key', 'pixelsub-test-key')
+                && $request['productId'] === 5
+                && $request['quantity'] === 1
+                && $request['reference'] === $order->idempotency_key;
+        });
+    }
+
+    public function test_ai_tool_api_rejects_idempotency_key_reuse_with_different_payload(): void
+    {
+        $user = $this->apiCustomer(20000);
+        $this->configureAiToolPricing();
+        $product = $this->aiToolProduct('pixelsub', 2.0, 2);
+
+        Http::fake([
+            'https://pixelsub-production-f248.up.railway.app/api/v1/orders' => Http::response([
+                'success' => true,
+                'data' => ['id' => 'pixelsub-api-processing', 'status' => 'PROCESSING'],
+            ], 200),
+        ]);
+
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'ai-tool-payload-conflict-2026',
+        ];
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/ai-tools', [
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ])->assertStatus(202);
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/ai-tools', [
+            'product_id' => $product->id,
+            'quantity' => 2,
+        ])->assertStatus(409)
+            ->assertJsonPath('error.code', 'IDEMPOTENCY_KEY_REUSED');
+
+        $this->assertSame(1, AiToolOrder::where('user_id', $user->id)->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertEquals(17000.00, (float) $user->fresh()->balance);
+        Http::assertSentCount(1);
+    }
+
+    public function test_ai_tool_api_insufficient_balance_creates_no_order_or_ledger_entry(): void
+    {
+        $user = $this->apiCustomer(100);
+        $this->configureAiToolPricing();
+        $product = $this->aiToolProduct('pixelsub', 2.0);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'ai-tool-insufficient-balance-2026',
+        ])->postJson('/api/v2/orders/ai-tools', [
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ])->assertStatus(402)
+            ->assertJsonPath('error.code', 'INSUFFICIENT_BALANCE');
+
+        $this->assertSame(0, AiToolOrder::where('user_id', $user->id)->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->count());
+        $this->assertEquals(100.00, (float) $user->fresh()->balance);
+    }
+
+    public function test_ai_tool_api_confirmed_pixelsub_rejection_uses_existing_refund_once(): void
+    {
+        $user = $this->apiCustomer(10000);
+        $this->configureAiToolPricing();
+        $product = $this->aiToolProduct('pixelsub', 2.0);
+
+        Http::fake([
+            'https://pixelsub-production-f248.up.railway.app/api/v1/orders' => Http::response([
+                'success' => false,
+                'message' => 'Supplier stock unavailable.',
+            ], 409),
+        ]);
+
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'ai-tool-provider-rejection-2026',
+        ];
+        $payload = ['product_id' => $product->id, 'quantity' => 1];
+
+        $first = $this->withHeaders($headers)->postJson('/api/v2/orders/ai-tools', $payload);
+        $first->assertStatus(422)
+            ->assertJsonPath('error.code', 'PROVIDER_REJECTED')
+            ->assertJsonPath('error.details.order.status', 'failed');
+
+        $order = AiToolOrder::where('user_id', $user->id)->firstOrFail();
+        $this->assertEquals(10000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->where('transaction_type', 'ai_tools')->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'credit')->where('transaction_type', 'ai_tools_refund')->count());
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/ai-tools', $payload)
+            ->assertStatus(422)
+            ->assertJsonPath('error.details.order.id', $order->id);
+
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'credit')->where('transaction_type', 'ai_tools_refund')->count());
+        Http::assertSentCount(1);
+    }
+
+    public function test_ai_tool_api_ambiguous_pixelsub_submission_stays_under_review_without_refund(): void
+    {
+        $user = $this->apiCustomer(10000);
+        $this->configureAiToolPricing();
+        $product = $this->aiToolProduct('pixelsub', 2.0);
+
+        Http::fake([
+            'https://pixelsub-production-f248.up.railway.app/api/v1/orders' => function () {
+                throw new \\Illuminate\\Http\\Client\\ConnectionException('Connection timed out.');
+            },
+        ]);
+
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'ai-tool-ambiguous-pixelsub-2026',
+        ];
+        $payload = ['product_id' => $product->id, 'quantity' => 1];
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/ai-tools', $payload)
+            ->assertStatus(202)
+            ->assertJsonPath('data.order.status', 'under_review')
+            ->assertJsonPath('data.provider_outcome', 'verification_required');
+
+        $order = AiToolOrder::where('user_id', $user->id)->firstOrFail();
+        $this->assertNotEmpty($order->provider_order_id);
+        $this->assertEquals(7000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->where('transaction_type', 'ai_tools')->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/ai-tools', $payload)
+            ->assertStatus(202)
+            ->assertJsonPath('data.order.id', $order->id)
+            ->assertJsonPath('data.idempotency_replayed', true);
+
+        $this->assertSame(1, AiToolOrder::where('user_id', $user->id)->count());
+        Http::assertSentCount(1);
+    }
+
+    public function test_ai_tool_api_routes_alaric_products_through_existing_provider_service(): void
+    {
+        $user = $this->apiCustomer(20000);
+        $this->configureAiToolPricing('alaric');
+        $product = $this->aiToolProduct('alaric', 2.0);
+
+        Queue::fake();
+        Http::fake([
+            'https://api.alaricstore.com/api/v1/orders' => Http::response([
+                'success' => true,
+                'data' => ['id' => 'alaric-api-order-321', 'status' => 'PROCESSING'],
+            ], 200),
+        ]);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'ai-tool-alaric-processing-2026',
+        ])->postJson('/api/v2/orders/ai-tools', [
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ])->assertStatus(202)
+            ->assertJsonPath('data.order.provider', 'alaric')
+            ->assertJsonPath('data.order.status', 'processing')
+            ->assertJsonPath('data.provider_outcome', 'processing');
+
+        $order = AiToolOrder::where('user_id', $user->id)->firstOrFail();
+        $this->assertSame('alaric-api-order-321', $order->provider_order_id);
+        $this->assertEquals(17000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->where('transaction_type', 'ai_tools')->count());
+        Queue::assertPushed(\\App\\Jobs\\PollAiToolOrderStatus::class);
+        Http::assertSentCount(1);
     }
 
 
