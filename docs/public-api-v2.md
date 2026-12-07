@@ -8,14 +8,14 @@ Linkocial v2 is the **single public integration API**. The legacy SMM reseller p
 
 ## Authentication
 
-Send the existing API key from the Linkocial profile in the HTTP Authorization header:
+Generate an API key from the Linkocial profile and send it in the HTTP Authorization header:
 
 ```http
 Authorization: Bearer YOUR_LINKOCIAL_API_KEY
 Accept: application/json
 ```
 
-The account must be active and its email verified. Never put API keys in URLs, browser code, source control, or logs. Rotate the key from the Linkocial profile if it is exposed.
+The account must be active and its email verified. A newly generated key is displayed only once, so copy it to a secure secret store immediately; Linkocial cannot reveal it again. Generating a replacement invalidates the previous key, and deleting it revokes API access. Keys are stored as one-way hashes. Never put API keys in URLs, browser code, source control, or logs.
 
 ## Response format
 
