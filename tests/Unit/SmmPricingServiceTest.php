@@ -240,16 +240,20 @@ class SmmPricingServiceTest extends TestCase
     }
 
     /**
-     * An invalid BOOST-specific rate falls back to the platform exchange rate.
+     * An invalid BOOST setting falls back to the BOOST product pricing table rate.
      */
-    public function test_invalid_boost_exchange_rate_falls_back_to_platform_rate(): void
+    public function test_invalid_boost_setting_falls_back_to_product_pricing_rate(): void
     {
         Setting::set('pricing_boost_fix_rate', '0');
         Setting::set('boost_fix_rate', '0');
         Setting::set('usd_to_ngn_rate', '1550');
 
+        // The product-specific BOOST rate takes precedence over the global platform rate.
+        \\App\\Models\\ProductPricingSetting::where('product_key', 'boost')
+            ->update(['fix_rate' => 1475]);
+
         $this->assertEquals(
-            1550.00,
+            1475.00,
             $this->pricingService->convertProviderRateToNgn(1.00, 'USD')
         );
     }
