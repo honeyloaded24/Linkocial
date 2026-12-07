@@ -42,17 +42,22 @@
                 <div class="p-4">
                     <label class="form-label text-muted small fw-bold text-uppercase mb-3">Your API Key</label>
                     
-                    @if($user->api_key)
-                    @php 
+                    @php
                         $newKey = session('new_api_key');
-                        $isNew = (bool)$newKey;
-                        $displayKey = $isNew ? $newKey : substr($user->api_key, 0, 8) . '********************************' . substr($user->api_key, -4);
+                        $isNew = (bool) $newKey;
+                        $hasApiKey = (bool) ($user->api_key_hash || $user->api_key);
                     @endphp
 
+                    @if($hasApiKey)
                     @if($isNew)
                     <div class="alert alert-success border-0 small bg-success bg-opacity-10 text-success mb-4">
                         <i class="fa-solid fa-circle-check me-2"></i>
-                        <strong>Success!</strong> Your new API key is shown below. Copy it now as it will be starred after you leave this page.
+                        <strong>Success!</strong> Your new API key is shown once. Copy it now; it cannot be retrieved after you leave this page.
+                    </div>
+                    @else
+                    <div class="alert alert-info border-0 small bg-info bg-opacity-10 text-info-emphasis mb-4">
+                        <i class="fa-solid fa-lock me-2"></i>
+                        Your API key is stored securely and cannot be viewed again. Generate a new key to receive a fresh copy.
                     </div>
                     @endif
 
@@ -62,17 +67,18 @@
                                 <span class="text-muted small d-block mb-1 fw-bold">
                                     ACTIVE SECRET KEY @if($isNew)<span class="badge bg-success ms-2">NEWLY GENERATED</span>@endif
                                 </span>
-                                <code class="fs-5 fw-bold text-primary-custom text-break" id="apiKeyDisplay" style="letter-spacing: 1px;">{{ $displayKey }}</code>
-                                <input type="hidden" id="fullApiKey" value="{{ $user->api_key }}">
+                                <code class="fs-5 fw-bold text-primary-custom text-break" id="apiKeyDisplay" style="letter-spacing: 1px;">{{ $isNew ? $newKey : 'Stored securely ••••••••••••••••' }}</code>
+                                @if($isNew)
+                                <input type="hidden" id="fullApiKey" value="{{ $newKey }}">
+                                @endif
                             </div>
+                            @if($isNew)
                             <div class="d-flex gap-2">
                                 <button type="button" class="btn bg-primary-custom text-white btn-sm py-2 px-3 shadow-sm border-0" onclick="copyKey(this)" title="Copy Full Key">
                                     <i class="fa-solid fa-copy me-1"></i> Copy
                                 </button>
-                                <button type="button" class="btn btn-secondary btn-sm py-2 px-3 border-0 bg-opacity-25" onclick="toggleKeyVisibility(this)">
-                                    <i class="fa-solid fa-eye text-main"></i>
-                                </button>
                             </div>
+                            @endif
                         </div>
                         <div class="position-absolute top-0 end-0 opacity-10" style="font-size: 8rem; margin-top: -2rem; margin-right: -1rem; color: var(--primary-color);">
                             <i class="fa-solid fa-shield-halved"></i>
