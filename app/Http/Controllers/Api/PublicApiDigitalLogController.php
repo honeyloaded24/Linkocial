@@ -1,18 +1,18 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api;
+namespace App\Http\Controllers\Api;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Http\\Controllers\\LogMarketplaceController;
-use App\\Models\\LogOrder;
-use App\\Models\\LogProduct;
-use App\\Models\\User;
-use Illuminate\\Database\\QueryException;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Validator;
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\LogMarketplaceController;
+use App\Models\LogOrder;
+use App\Models\LogProduct;
+use App\Models\User;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 class PublicApiDigitalLogController extends Controller
 {
@@ -69,7 +69,7 @@ class PublicApiDigitalLogController extends Controller
             }
 
             $path = trim((string) ($item['file_path'] ?? ''));
-            if ($path !== '' && !str_contains($path, '..') && !str_contains($path, "\\")) {
+            if ($path !== '' && !str_contains($path, '..') && !str_contains($path, "\")) {
                 if (preg_match('#^https://#i', $path) && filter_var($path, FILTER_VALIDATE_URL)) {
                     $result['download_url'] = $path;
                 } elseif (preg_match('#^(?:storage|uploads|images)/[a-zA-Z0-9_./-]+$#', ltrim($path, '/'))) {
@@ -253,7 +253,7 @@ class PublicApiDigitalLogController extends Controller
             }
 
             return $this->error('PURCHASE_NOT_CREATED', 'The purchase could not be created. No order was recorded.', 500);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             report($exception);
             return $this->error('PURCHASE_NOT_CREATED', 'The purchase could not be completed. Check order history before retrying.', 500);
         }
