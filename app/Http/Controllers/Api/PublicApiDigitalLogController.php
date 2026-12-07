@@ -233,9 +233,23 @@ class PublicApiDigitalLogController extends Controller
                     ->where('api_idempotency_key', $idempotencyKey)
                     ->first();
 
-                return $order
-                    ? ['order' => $order, 'replayed' => false]
-                    : ['not_created' => 'PURCHASE_NOT_CREATED'];
+                if ($order) {
+                    return ['order' => $order, 'replayed' => false];
+                }
+
+                // The dashboard controller may discover a local inventory
+                // shortage after the initial product stock counter check.
+                if ($lockedProduct->type === 'local') {
+                    $availableItems = LogItem::where('log_product_id', $lockedProduct->id)
+                        ->where('is_sold', false)
+                        ->count();
+
+                    if ($availableItems < $quantity) {
+                        return ['not_created' => 'INSUFFICIENT_STOCK'];
+                    }
+                }
+
+                return ['not_created' => 'PURCHASE_NOT_CREATED'];
             });
         } catch (QueryException $exception) {
             // A concurrent request may have won the unique-key race. Replay its
