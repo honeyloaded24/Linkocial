@@ -15,6 +15,25 @@ use Illuminate\Support\Facades\Schema;
 
 class LogMarketplaceController extends Controller
 {
+    /**
+     * Public API metadata is absent for dashboard purchases, preserving their
+     * existing behavior while allowing the API adapter to replay exact orders.
+     */
+    protected function publicApiIdempotencyAttributes(Request $request): array
+    {
+        $key = $request->attributes->get('public_api_idempotency_key');
+        $hash = $request->attributes->get('public_api_request_hash');
+
+        if (!$key || !$hash) {
+            return [];
+        }
+
+        return [
+            'api_idempotency_key' => $key,
+            'api_request_hash' => $hash,
+        ];
+    }
+
     public function index(Request $request)
     {
         if (\Illuminate\Support\Facades\Schema::hasTable('log_categories') && !\Illuminate\Support\Facades\Schema::hasColumn('log_categories', 'slug')) {
@@ -263,6 +282,7 @@ class LogMarketplaceController extends Controller
 
                 $orderData = [
                     'user_id' => $user->id,
+                    ...$this->publicApiIdempotencyAttributes($request),
                     'log_product_id' => $product->id,
                     'api_product_key' => $product->api_product_key ?: ('local_' . $product->id),
                     'product_name' => $product->name,
@@ -335,6 +355,7 @@ class LogMarketplaceController extends Controller
 
                 $orderData = [
                     'user_id' => $user->id,
+                    ...$this->publicApiIdempotencyAttributes($request),
                     'log_product_id' => $product->id,
                     'api_product_key' => $product->api_product_key ?: ('api_' . $product->id),
                     'product_name' => $product->name,
