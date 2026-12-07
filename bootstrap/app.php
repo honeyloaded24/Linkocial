@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withCommands([
         \App\Console\Commands\PollStaleAiToolOrders::class,
         \App\Console\Commands\ReconcileVtuDataCosts::class,
+        \App\Console\Commands\DispatchPendingApiSmmOrders::class,
     ])
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->redirectTo(
