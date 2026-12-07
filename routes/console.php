@@ -44,7 +44,7 @@ Schedule::command('ai-tools:sync-products --force')->everyTenSeconds()->withoutO
 // This keeps automatic fulfillment progressing even when delayed queue jobs are missed.
 Schedule::command('ai-tools:poll-stale-orders')->everyMinute()->withoutOverlapping();
 
-// Schedule background queue worker to process delayed jobs (like delayed welcome emails)
+// Recover API SMM orders if the initial queue dispatch was interrupted.\nSchedule::command('smm:dispatch-pending-api-orders')->everyMinute()->withoutOverlapping();\n\n// Schedule background queue worker to process delayed jobs (like delayed welcome emails)
 Schedule::command('queue:work --stop-when-empty --tries=3')->everyMinute()->withoutOverlapping();
 
 
