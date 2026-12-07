@@ -55,6 +55,7 @@ All monetary amounts are NGN unless a field explicitly says otherwise. Paginated
 | POST | `/orders/virtual-numbers` | Purchase a virtual number (idempotency key required) |
 | POST | `/orders/vtu` | Purchase airtime, data, electricity or cable TV (idempotency key required) |
 | POST | `/orders/digital-logs` | Purchase a digital-log product (idempotency key required) |
+| POST | `/orders/ai-tools` | Purchase an AI-tool product (idempotency key required) |
 | POST | `/orders/smm` | Place an SMM order (idempotency key required) |
 | GET | `/orders/smm` | The authenticated user's SMM orders |
 | GET | `/orders/virtual-numbers` | The authenticated user's virtual-number orders |
@@ -66,9 +67,9 @@ Every order-history endpoint is scoped to the API key owner. Pagination metadata
 
 ## Product coverage and write operations
 
-This release enables authenticated SMM, virtual-number, VTU and digital-log purchases in addition to account, wallet, transaction, catalogue and order-history reads. Virtual-number cancellation/resend and AI-tool purchases are not enabled yet.
+This release enables authenticated SMM, virtual-number, VTU, digital-log and AI-tool purchases in addition to account, wallet, transaction, catalogue and order-history reads. Virtual-number cancellation/resend are not enabled yet.
 
-Do not treat a catalogue entry as a guarantee of live provider stock. The SMM purchase endpoint uses Linkocial's server-side pricing, wallet debit and ledger, and existing asynchronous provider router/refund job. The virtual-number purchase endpoint reuses the existing provider purchase workflow, including its stock checks, live quote validation, wallet/ledger handling, and unresolved-outcome protections. The VTU purchase endpoint reuses the existing airtime, data, electricity and cable workflows, including server-side plan pricing, existing wallet/ledger mutations and provider-outcome reconciliation. The digital-log purchase endpoint reuses the existing local-inventory and Rakib Socials marketplace workflows, including wallet/ledger mutations, stock handling, supplier reconciliation and refund protection. Other write endpoints will only be enabled after they preserve the same protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
+Do not treat a catalogue entry as a guarantee of live provider stock. The SMM purchase endpoint uses Linkocial's server-side pricing, wallet debit and ledger, and existing asynchronous provider router/refund job. The virtual-number purchase endpoint reuses the existing provider purchase workflow, including its stock checks, live quote validation, wallet/ledger handling, and unresolved-outcome protections. The VTU purchase endpoint reuses the existing airtime, data, electricity and cable workflows, including server-side plan pricing, existing wallet/ledger mutations and provider-outcome reconciliation. The digital-log purchase endpoint reuses the existing local-inventory and Rakib Socials marketplace workflows, including wallet/ledger mutations, stock handling, supplier reconciliation and refund protection. The AI-tool purchase endpoint delegates to the existing AI Tools marketplace workflow, including Alaric/PixelSub routing, server-side NGN pricing, wallet/ledger mutations, encrypted credential delivery, provider polling and refund/reconciliation protections. Other write endpoints will only be enabled after they preserve the same protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
 
 ### Product-specific integration specifications
 
@@ -77,7 +78,7 @@ These documents describe the active product contracts or clearly label integrati
 - [Virtual Numbers](public-api-v2/virtual-numbers.md)
 - [VTU](public-api-v2/vtu.md) (purchase is enabled; this specification documents the active contract)
 - [Digital Logs](public-api-v2/digital-logs.md) (purchase is enabled; this specification documents the active contract)
-- [AI Tools](public-api-v2/ai-tools.md)
+- [AI Tools](public-api-v2/ai-tools.md) (purchase is enabled; this specification documents the active contract)
 
 eSIM, gift cards, brand promotion and residential proxies are not represented as purchasable API products until their production integrations are available.
 
@@ -86,6 +87,12 @@ eSIM, gift cards, brand promotion and residential proxies are not represented as
 Digital-log purchases are enabled through `POST /orders/digital-logs`. Send `product_id` from `GET /catalog/digital-logs`, `quantity`, and a unique `Idempotency-Key` header. The server calculates the current customer price and reuses the existing marketplace purchase flow.
 
 Both local inventory and products mapped to Rakib Socials are supported. Completed purchases return the customer delivery items in the authenticated owner's response. Confirmed supplier failures use the existing refund flow; uncertain supplier outcomes remain processing and are not blindly refunded or resubmitted. See the [Digital Logs contract](public-api-v2/digital-logs.md) for request examples, delivery shape, error codes and sensitive-data handling.
+
+## AI-tool purchase
+
+AI-tool purchases are enabled through `POST /orders/ai-tools`. Send `product_id` from `GET /catalog/ai-tools`, `quantity`, and a unique `Idempotency-Key` header. The server calculates NGN pricing and uses the provider configured on the product.
+
+The endpoint reuses the existing AI Tools marketplace purchase flow for Alaric and PixelSub, including wallet debits, provider idempotency, polling, encrypted credential delivery and existing confirmed-failure refund handling. Ambiguous provider outcomes remain under review and are not automatically refunded or resubmitted. See the [AI Tools contract](public-api-v2/ai-tools.md) for request examples, responses and error codes.
 
 ## Virtual-number catalogue and purchase
 
