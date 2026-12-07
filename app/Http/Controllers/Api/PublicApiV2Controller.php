@@ -46,7 +46,6 @@ class PublicApiV2Controller extends Controller
             'available_resources' => [
                 'account', 'wallet', 'wallet.transactions',
                 'catalog.smm', 'catalog.data-plans', 'catalog.digital-logs', 'catalog.ai-tools',
-                'catalog.digital-logs', 'catalog.ai-tools',
                 'orders.smm', 'orders.virtual-numbers', 'orders.vtu',
                 'orders.digital-logs', 'orders.ai-tools',
             ],
