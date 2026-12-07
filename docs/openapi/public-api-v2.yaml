@@ -343,10 +343,13 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorEnvelope'}
         '429':
-          description: Another purchase is in progress
+          description: Another purchase is in progress or the global API rate limit has been exceeded
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/ErrorEnvelope'}
+                  - {$ref: '#/components/schemas/RateLimitEnvelope'}
         '503':
           description: Provider unavailable
           content:
@@ -625,11 +628,7 @@ components:
       description: Request rate limit exceeded. Back off before retrying.
       content:
         application/json:
-          schema:
-            type: object
-            required: [message]
-            properties:
-              message: {type: string, example: "Too Many Attempts."}
+          schema: {$ref: '#/components/schemas/RateLimitEnvelope'}
     InsufficientBalance:
       description: Wallet balance is insufficient; no purchase should be retried with a new key
       content:
@@ -648,6 +647,11 @@ components:
               additionalProperties: true
             - type: array
               items: {}
+    RateLimitEnvelope:
+      type: object
+      required: [message]
+      properties:
+        message: {type: string, example: "Too Many Attempts."}
     ErrorEnvelope:
       type: object
       required: [success, error]
