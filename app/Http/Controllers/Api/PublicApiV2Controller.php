@@ -89,10 +89,10 @@ class PublicApiV2Controller extends Controller
             'available_resources' => [
                 'account', 'wallet', 'wallet.transactions',
                 'catalog.smm', 'catalog.data-plans', 'catalog.digital-logs', 'catalog.ai-tools', 'catalog.virtual-numbers',
-                'smm.purchase', 'virtual-numbers.purchase', 'orders.smm', 'orders.virtual-numbers', 'orders.vtu',
+                'smm.purchase', 'virtual-numbers.purchase', 'vtu.purchase', 'orders.smm', 'orders.virtual-numbers', 'orders.vtu',
                 'orders.digital-logs', 'orders.ai-tools',
             ],
-            'write_operations' => 'SMM and virtual-number purchases are enabled. Other product purchase and account-changing operations remain unavailable until documented here.',
+            'write_operations' => 'SMM, virtual-number and VTU purchases are enabled. Digital-log and AI-tool purchases and other account-changing operations remain unavailable until documented here.',
         ]);
     }
 
