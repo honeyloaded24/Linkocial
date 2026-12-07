@@ -8,10 +8,13 @@ use App\Models\AiToolOrder;
 use App\Models\AiToolOrderItem;
 use App\Models\AiToolProduct;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Services\AlaricApiService;
 use App\Services\PixelSubApiService;
 use App\Services\ProductPricingService;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -95,89 +98,210 @@ class AiToolsController extends Controller
     /**
      * Process a purchase.
      */
+    private function apiPurchaseError(Request $request, string $code, string $message, int $status, array $details = [])
+    {
+        if (!$request->attributes->has('public_api_request_hash')) {
+            return back()->with('error', $message);
+        }
+
+        $error = ['code' => $code, 'message' => $message];
+        if ($details !== []) {
+            $error['details'] = $details;
+        }
+
+        return response()->json(['success' => false, 'error' => $error], $status)
+            ->header('Cache-Control', 'no-store');
+    }
+
+    private function apiOrderPayload(AiToolOrder $order): array
+    {
+        return [
+            'id' => (int) $order->id,
+            'order_number' => (string) $order->order_number,
+            'product_id' => $order->ai_tool_product_id ? (int) $order->ai_tool_product_id : null,
+            'product_name' => (string) $order->product_name,
+            'provider' => (string) $order->provider,
+            'quantity' => (int) $order->quantity,
+            'unit_price' => number_format((float) $order->unit_price_ngn, 2, '.', ''),
+            'total_paid' => number_format((float) $order->total_paid_ngn, 2, '.', ''),
+            'currency' => 'NGN',
+            'status' => (string) $order->status,
+            'created_at' => $order->created_at,
+            'completed_at' => $order->completed_at,
+        ];
+    }
+
+    private function apiOrderResponse(Request $request, AiToolOrder $order, bool $replayed = false): JsonResponse
+    {
+        $summary = $this->apiOrderPayload($order);
+
+        if ($order->status === AiToolOrder::STATUS_FAILED || $order->status === AiToolOrder::STATUS_REFUNDED) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => 'PROVIDER_REJECTED',
+                    'message' => 'The provider did not complete this purchase. The order status and existing refund handling are reflected below.',
+                    'details' => [
+                        'order' => $summary,
+                        'idempotency_replayed' => $replayed,
+                    ],
+                ],
+            ], 422)->header('Cache-Control', 'no-store');
+        }
+
+        $data = [
+            'order' => $summary,
+            'idempotency_replayed' => $replayed,
+        ];
+
+        if ($order->status === AiToolOrder::STATUS_COMPLETED) {
+            $order->loadMissing('items');
+            $data['delivered_items'] = $order->items->map(fn ($item) => [
+                'item_index' => (int) $item->item_index,
+                'credential' => (string) $item->code,
+            ])->values();
+        } elseif (in_array($order->status, [AiToolOrder::STATUS_UNDER_REVIEW, AiToolOrder::STATUS_PROCESSING, AiToolOrder::STATUS_PENDING], true)) {
+            $data['provider_outcome'] = $order->status === AiToolOrder::STATUS_UNDER_REVIEW
+                ? 'verification_required'
+                : 'processing';
+        }
+
+        $status = $replayed && $order->status === AiToolOrder::STATUS_COMPLETED ? 200 : 202;
+
+        return response()->json(['success' => true, 'data' => $data], $status)
+            ->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Process a purchase for the dashboard or the authenticated Public API.
+     * Both entry points deliberately share the same provider, wallet and ledger path.
+     */
     public function purchase(Request $request)
     {
-        $request->validate([
-            'product_id' => 'required|integer|min:1',
-            'quantity'   => 'required|integer|min:1|max:9999',
+        $apiMode = $request->attributes->has('public_api_request_hash');
+
+        $validator = Validator::make($request->all(), [
+            'product_id' => ['required', 'integer', 'min:1'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:9999'],
         ]);
 
-        /** @var \App\Models\User $user */
-        $user    = auth()->user();
-        $product = AiToolProduct::active()->find($request->product_id);
+        if ($validator->fails()) {
+            if ($apiMode) {
+                return $this->apiPurchaseError($request, 'VALIDATION_ERROR', 'The supplied AI-tool purchase details are invalid.', 422, [
+                    'fields' => $validator->errors(),
+                ]);
+            }
 
+            return back()->withErrors($validator)->withInput();
+        }
+
+        /** @var User $user */
+        $user = auth()->user();
+        if (!$user) {
+            return $this->apiPurchaseError($request, 'UNAUTHENTICATED', 'A valid Linkocial account is required.', 401);
+        }
+
+        $product = AiToolProduct::active()->find((int) $request->input('product_id'));
         if (!$product) {
-            return back()->with('error', 'Product not found or unavailable.');
+            return $this->apiPurchaseError($request, 'PRODUCT_UNAVAILABLE', 'The requested AI-tool product is unavailable.', 404);
         }
 
         if (!$product->isAvailableForPurchase()) {
-            return back()->with('error', 'This product is currently out of stock or unavailable.');
+            return $this->apiPurchaseError($request, 'PRODUCT_UNAVAILABLE', 'This AI-tool product is currently out of stock or unavailable.', 409);
         }
 
-        $qty = (int) $request->quantity;
-
+        $qty = (int) $request->input('quantity');
         if ($product->max_quantity && $qty > $product->max_quantity) {
-            return back()->with('error', "Maximum quantity for this product is {$product->max_quantity}.");
+            return $this->apiPurchaseError($request, 'QUANTITY_OUT_OF_RANGE', "Maximum quantity for this product is {$product->max_quantity}.", 422, [
+                'max_quantity' => (int) $product->max_quantity,
+            ]);
         }
 
-        // ── Price calculation ──────────────────────────────────────────────────
-        $pricingResult   = $product->getSellingPriceNgn($qty);
-        $unitPriceNgn    = (float) ($pricingResult['selling_price'] ?? 0);
-        $totalNgn        = round($unitPriceNgn * $qty, 2);
-        $costUsdt        = $product->getPriceForQuantity($qty);
-        $totalUsdt       = round($costUsdt * $qty, 8);
-        $exchangeRate    = (float) ($pricingResult['exchange_rate'] ?? $pricingResult['fix_rate'] ?? 1500);
+        // Always use Linkocial's server-side product pricing. Client prices are ignored.
+        $pricingResult = $product->getSellingPriceNgn($qty);
+        $unitPriceNgn = (float) ($pricingResult['selling_price'] ?? 0);
+        $totalNgn = round($unitPriceNgn * $qty, 2);
+        $costUsdt = $product->getPriceForQuantity($qty);
+        $totalUsdt = round($costUsdt * $qty, 8);
+        $exchangeRate = (float) ($pricingResult['exchange_rate'] ?? $pricingResult['fix_rate'] ?? 1500);
         $providerCostNgn = round($totalUsdt * $exchangeRate, 2);
-        $profitNgn       = round($totalNgn - $providerCostNgn, 2);
-        $maxTotalUsdt    = round($totalUsdt * 1.05, 8); // 5% tolerance buffer
+        $profitNgn = round($totalNgn - $providerCostNgn, 2);
+        $maxTotalUsdt = round($totalUsdt * 1.05, 8);
         $provider = $product->provider ?: 'alaric';
-        $providerProductId = $provider === 'pixelsub' ? preg_replace('/^pixelsub:/', '', $product->provider_product_id) : $product->provider_product_id;
+        $providerProductId = $provider === 'pixelsub'
+            ? preg_replace('/^pixelsub:/', '', $product->provider_product_id)
+            : $product->provider_product_id;
 
-        // ── Balance check ─────────────────────────────────────────────────────
-        if ((float) $user->balance < $totalNgn) {
-            return back()->with('error', 'Insufficient wallet balance. Please fund your wallet and try again.');
+        if (!is_finite($unitPriceNgn) || !is_finite($totalNgn) || $unitPriceNgn <= 0 || $totalNgn <= 0
+            || !is_finite($costUsdt) || $costUsdt <= 0 || !is_finite($exchangeRate) || $exchangeRate <= 0) {
+            return $this->apiPurchaseError($request, 'PRODUCT_UNAVAILABLE', 'This AI-tool product does not currently have a valid customer price.', 422);
         }
+
+        if ((float) $user->balance < $totalNgn) {
+            return $this->apiPurchaseError($request, 'INSUFFICIENT_BALANCE', 'Your wallet balance is insufficient for this AI-tool purchase.', 402, [
+                'required' => number_format($totalNgn, 2, '.', ''),
+                'currency' => 'NGN',
+            ]);
+        }
+
+        $idempotencyKey = (string) ($request->attributes->get('public_api_idempotency_key') ?: Str::uuid());
+        $requestHash = $request->attributes->get('public_api_request_hash');
 
         try {
             $order = DB::transaction(function () use (
-                $user, $product, $qty,
-                $unitPriceNgn, $totalNgn,
-                $costUsdt, $totalUsdt,
-                $exchangeRate, $providerCostNgn, $profitNgn,
-                $maxTotalUsdt, $provider, $providerProductId
+                $request, $user, $product, $qty, $unitPriceNgn, $totalNgn,
+                $costUsdt, $totalUsdt, $exchangeRate, $providerCostNgn,
+                $profitNgn, $maxTotalUsdt, $provider, $providerProductId,
+                $idempotencyKey, $requestHash, $apiMode
             ) {
-                // Generate idempotency key BEFORE any API call; store it with the order
-                $idempotencyKey = (string) Str::uuid();
+                // Serialize API retries and balance changes for the account before
+                // checking the unique order key or making an external provider call.
+                $purchaseUser = $apiMode
+                    ? User::query()->lockForUpdate()->findOrFail($user->id)
+                    : $user;
 
-                // Create pending order record
-                $order = AiToolOrder::create([
-                    'user_id'             => $user->id,
-                    'ai_tool_product_id'  => $product->id,
-                    'provider_product_id' => $product->provider_product_id,
-                    'provider' => $provider,
-                    'product_name'        => $product->name,
-                    'idempotency_key'     => $idempotencyKey,
-                    'status'              => AiToolOrder::STATUS_PENDING,
-                    'quantity'            => $qty,
-                    'unit_price_usdt'     => $costUsdt,
-                    'total_price_usdt'    => $totalUsdt,
-                    'exchange_rate'       => $exchangeRate,
-                    'unit_price_ngn'      => $unitPriceNgn,
-                    'total_paid_ngn'      => $totalNgn,
-                    'provider_cost_ngn'   => $providerCostNgn,
-                    'profit_ngn'          => $profitNgn,
-                    'max_total_usdt'      => $maxTotalUsdt,
-                ]);
+                if ($apiMode) {
+                    $existing = AiToolOrder::where('user_id', $purchaseUser->id)
+                        ->where('idempotency_key', $idempotencyKey)
+                        ->first();
 
-                // Deduct wallet atomically and fail closed if a concurrent purchase
-                // consumed the balance after the earlier display/check.
-                if (!$user->deductBalance($totalNgn)) {
-                    throw new \RuntimeException('Insufficient wallet balance. Please fund your account and try again.');
+                    if ($existing) {
+                        if (!hash_equals((string) $existing->api_request_hash, (string) $requestHash)) {
+                            $request->attributes->set('public_api_idempotency_conflict', true);
+                        } else {
+                            $request->attributes->set('public_api_idempotency_replayed', true);
+                        }
+
+                        return $existing;
+                    }
                 }
 
-                // Record debit in transaction ledger
+                $order = AiToolOrder::create([
+                    'user_id' => $purchaseUser->id,
+                    'ai_tool_product_id' => $product->id,
+                    'provider_product_id' => $product->provider_product_id,
+                    'provider' => $provider,
+                    'product_name' => $product->name,
+                    'idempotency_key' => $idempotencyKey,
+                    'api_request_hash' => $apiMode ? $requestHash : null,
+                    'status' => AiToolOrder::STATUS_PENDING,
+                    'quantity' => $qty,
+                    'unit_price_usdt' => $costUsdt,
+                    'total_price_usdt' => $totalUsdt,
+                    'exchange_rate' => $exchangeRate,
+                    'unit_price_ngn' => $unitPriceNgn,
+                    'total_paid_ngn' => $totalNgn,
+                    'provider_cost_ngn' => $providerCostNgn,
+                    'profit_ngn' => $profitNgn,
+                    'max_total_usdt' => $maxTotalUsdt,
+                ]);
+
+                if (!$purchaseUser->deductBalance($totalNgn)) {
+                    throw new \\RuntimeException('INSUFFICIENT_BALANCE');
+                }
+
                 $debitTx = Transaction::add(
-                    $user->id,
+                    $purchaseUser->id,
                     $totalNgn,
                     'debit',
                     'ai_tools',
@@ -185,30 +309,30 @@ class AiToolsController extends Controller
                     'DEBIT-AITOOLS-' . $order->id
                 );
 
-                // ── Submit provider order ─────────────────────────────────────
+                // Reuse the exact provider selection and provider idempotency key
+                // used by the existing dashboard purchase flow.
                 $providerResponse = $provider === 'pixelsub'
                     ? app(PixelSubApiService::class)->createOrder($providerProductId, $qty, $idempotencyKey)
                     : $this->alaricService->createOrder($providerProductId, $qty, $maxTotalUsdt, $idempotencyKey);
 
                 if (!($providerResponse['success'] ?? false)) {
                     if (($providerResponse['timed_out'] ?? false) || ($providerResponse['ambiguous'] ?? false)) {
-                        // Provider may have accepted the order, but we have no provider
-                        // order ID to poll. Do not claim automatic processing or issue
-                        // an unsafe refund; flag for admin reconciliation.
                         $order->update([
-                            'status'            => AiToolOrder::STATUS_UNDER_REVIEW,
+                            'status' => AiToolOrder::STATUS_UNDER_REVIEW,
                             'provider_order_id' => $provider === 'pixelsub' ? $idempotencyKey : null,
-                            'provider'          => $provider,
-                            'failure_reason'    => 'Provider submission outcome is ambiguous. Reconcile with provider before fulfillment or refund.',
+                            'provider' => $provider,
+                            'failure_reason' => 'Provider submission outcome is ambiguous. Reconcile with provider before fulfillment or refund.',
                             'provider_response' => $providerResponse,
                         ]);
+
                         return $order;
                     }
 
-                    // Hard provider rejection — refund customer
-                    $user->addBalance($totalNgn);
+                    // Only an explicit provider rejection is refunded. Transport
+                    // ambiguity stays charged and available for reconciliation.
+                    $purchaseUser->addBalance($totalNgn);
                     Transaction::add(
-                        $user->id,
+                        $purchaseUser->id,
                         $totalNgn,
                         'credit',
                         'ai_tools_refund',
@@ -217,27 +341,26 @@ class AiToolsController extends Controller
                         $debitTx->created_at ?? null
                     );
                     $order->update([
-                        'status'            => AiToolOrder::STATUS_FAILED,
-                        'failure_reason'    => $providerResponse['error_message'] ?? 'Provider rejected order.',
+                        'status' => AiToolOrder::STATUS_FAILED,
+                        'failure_reason' => $providerResponse['error_message'] ?? 'Provider rejected order.',
                         'provider_response' => $providerResponse,
                     ]);
-                    // Do not throw inside the DB transaction: it would roll back
-                    // the refund and failed-order status along with the purchase.
+
                     return $order;
                 }
 
-                // ── Handle provider response ──────────────────────────────────
-                $providerData    = $providerResponse['data'] ?? $providerResponse['raw'] ?? [];
+                $providerData = $providerResponse['data'] ?? $providerResponse['raw'] ?? [];
                 if (isset($providerData['order']) && is_array($providerData['order'])) {
                     $providerData = $providerData['order'];
                 }
+
                 $providerOrderId = $providerData['id'] ?? $providerData['reference'] ?? $idempotencyKey;
-                $providerStatus  = strtoupper((string) ($providerData['status'] ?? (!empty($providerData['items']) ? 'COMPLETED' : 'PROCESSING')));
+                $providerStatus = strtoupper((string) ($providerData['status'] ?? (!empty($providerData['items']) ? 'COMPLETED' : 'PROCESSING')));
 
                 $order->update([
                     'provider_order_id' => $providerOrderId ?: $idempotencyKey,
                     'provider' => $provider,
-                    'provider_status'   => $providerStatus,
+                    'provider_status' => $providerStatus,
                     'provider_response' => $providerData,
                 ]);
 
@@ -251,6 +374,18 @@ class AiToolsController extends Controller
                 return $order;
             });
 
+            if ($apiMode) {
+                if ($request->attributes->get('public_api_idempotency_conflict')) {
+                    return $this->apiPurchaseError($request, 'IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was already used with different AI-tool purchase details.', 409);
+                }
+
+                return $this->apiOrderResponse(
+                    $request,
+                    $order,
+                    (bool) $request->attributes->get('public_api_idempotency_replayed', false)
+                );
+            }
+
             if ($order->status === AiToolOrder::STATUS_FAILED) {
                 return back()->with('error', $order->failure_reason ?: 'The provider rejected your order. Your wallet has been refunded.');
             }
@@ -259,15 +394,30 @@ class AiToolsController extends Controller
                 ->route('ai-tools.order.detail', $order->id)
                 ->with('success', 'Order placed successfully! Your credentials will appear below once delivered.');
 
-        } catch (\RuntimeException $e) {
+        } catch (\\RuntimeException $e) {
+            if ($apiMode) {
+                if ($e->getMessage() === 'INSUFFICIENT_BALANCE') {
+                    return $this->apiPurchaseError($request, 'INSUFFICIENT_BALANCE', 'Your wallet balance is insufficient for this AI-tool purchase.', 402);
+                }
+
+                return $this->apiPurchaseError($request, 'PURCHASE_NOT_CREATED', 'The AI-tool purchase could not be created.', 422);
+            }
+
             return back()->with('error', $e->getMessage());
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::error('AiToolsController@purchase: Unexpected error', [
-                'user_id'    => $user->id,
+                'user_id' => $user->id,
                 'product_id' => $product->id,
-                'error'      => $e->getMessage(),
-                'trace'      => $e->getTraceAsString(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
             ]);
+
+            if ($apiMode) {
+                // The client must check order history with the same idempotency key
+                // before attempting another purchase after an unexpected exception.
+                return $this->apiPurchaseError($request, 'PURCHASE_OUTCOME_UNRESOLVED', 'The purchase outcome could not be confirmed. Check your AI-tool order history before retrying.', 202);
+            }
+
             return back()->with('error', 'An unexpected error occurred. Please contact support if your wallet was debited.');
         }
     }
