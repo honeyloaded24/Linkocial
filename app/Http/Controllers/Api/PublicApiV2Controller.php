@@ -335,8 +335,19 @@ class PublicApiV2Controller extends Controller
             return $this->error('IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was already used with different order details.', 409);
         }
 
-        if (!$replayed) {
-            ProcessSmmOrder::dispatch($order, $service);
+        if (!$replayed && $order->status === 'pending') {
+            try {
+                ProcessSmmOrder::dispatch($order, $service);
+                $order->forceFill(['api_dispatch_attempted_at' => now()])->save();
+            } catch (\\Throwable $exception) {
+                // The order and debit are already committed. Leave the dispatch
+                // marker empty so the scheduled recovery command can retry safely.
+                \\Illuminate\\Support\\Facades\\Log::error('API SMM order queue dispatch failed; recovery will retry.', [
+                    'order_id' => $order->id,
+                    'user_id' => $user->id,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
         }
 
         return $this->smmOrderResponse($order, $replayed);
