@@ -22,8 +22,8 @@ class User extends Authenticatable implements MustVerifyEmail
             if (!$user->referral_code) {
                 $user->referral_code = strtoupper(\Illuminate\Support\Str::random(8));
             }
-            if (!$user->api_key) {
-                $user->api_key = \Illuminate\Support\Str::random(40);
+            if (!$user->api_key && !$user->api_key_hash) {
+                $user->api_key_hash = hash('sha256', \Illuminate\Support\Str::random(64));
             }
         });
     }
