@@ -53,6 +53,7 @@ All monetary amounts are NGN unless a field explicitly says otherwise. Paginated
 | GET | `/catalog/virtual-numbers/products` | Country-specific virtual-number services |
 | GET | `/catalog/virtual-numbers/quote` | Live price and availability quote |
 | POST | `/orders/virtual-numbers` | Purchase a virtual number (idempotency key required) |
+| POST | `/orders/vtu` | Purchase airtime, data, electricity or cable TV (idempotency key required) |
 | POST | `/orders/smm` | Place an SMM order (idempotency key required) |
 | GET | `/orders/smm` | The authenticated user's SMM orders |
 | GET | `/orders/virtual-numbers` | The authenticated user's virtual-number orders |
@@ -64,16 +65,16 @@ Every order-history endpoint is scoped to the API key owner. Pagination metadata
 
 ## Product coverage and write operations
 
-This release enables authenticated SMM purchases in addition to account, wallet, transaction, catalogue and order-history reads. Virtual-number purchases are enabled through the documented v2 endpoint. Virtual-number cancellation/resend, VTU purchases, digital-log purchases and AI-tool purchases are not enabled yet.
+This release enables authenticated SMM, virtual-number and VTU purchases in addition to account, wallet, transaction, catalogue and order-history reads. Virtual-number cancellation/resend, digital-log purchases and AI-tool purchases are not enabled yet.
 
-Do not treat a catalogue entry as a guarantee of live provider stock. The SMM purchase endpoint uses Linkocial's server-side pricing, wallet debit and ledger, and existing asynchronous provider router/refund job. The virtual-number purchase endpoint reuses the existing provider purchase workflow, including its stock checks, live quote validation, wallet/ledger handling, and unresolved-outcome protections. Other write endpoints will only be enabled after they preserve the same protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
+Do not treat a catalogue entry as a guarantee of live provider stock. The SMM purchase endpoint uses Linkocial's server-side pricing, wallet debit and ledger, and existing asynchronous provider router/refund job. The virtual-number purchase endpoint reuses the existing provider purchase workflow, including its stock checks, live quote validation, wallet/ledger handling, and unresolved-outcome protections. The VTU purchase endpoint reuses the existing airtime, data, electricity and cable workflows, including server-side plan pricing, existing wallet/ledger mutations and provider-outcome reconciliation. Other write endpoints will only be enabled after they preserve the same protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
 
 ### Planned integration specifications (not enabled)
 
 These documents prepare the next product integrations. They describe design requirements only; proposed write routes and schemas are not live API contracts. Do not call them until the corresponding endpoint is implemented, tested and listed as enabled.
 
 - [Virtual Numbers](public-api-v2/virtual-numbers.md)
-- [VTU](public-api-v2/vtu.md)
+- [VTU](public-api-v2/vtu.md) (purchase is enabled; this specification documents the active contract)
 - [Digital Logs](public-api-v2/digital-logs.md)
 - [AI Tools](public-api-v2/ai-tools.md)
 
@@ -153,6 +154,89 @@ Content-Type: application/json
 The existing purchase flow preserves ambiguous provider outcomes for reconciliation rather than blindly retrying or refunding. When the provider confirms that no purchase occurred, the existing failure path removes the provisional purchase attempt and debit ledger row rather than recording a customer refund.
 
 Virtual-number cancellation and resend/reuse are **not yet enabled** through the public API. Use the Linkocial dashboard for those actions.
+
+## Purchase a VTU product
+
+The unified endpoint supports four service types. Every request requires a unique `Idempotency-Key`; reuse that key only when retrying the exact same intended purchase. A new key represents a new purchase.
+
+### Airtime
+
+```http
+POST /api/v2/orders/vtu
+Authorization: Bearer YOUR_LINKOCIAL_API_KEY
+Idempotency-Key: airtime-20261207-unique-001
+Content-Type: application/json
+```
+
+```json
+{
+  "service_type": "airtime",
+  "network": 1,
+  "phone": "08012345678",
+  "amount": 100
+}
+```
+
+### Data
+
+```json
+{
+  "service_type": "data",
+  "network": 1,
+  "phone": "08012345678",
+  "plan": 123
+}
+```
+
+The data plan ID must exist in the server-side data catalogue. The server calculates the customer price; any browser/client price is ignored.
+
+### Electricity
+
+```json
+{
+  "service_type": "electricity",
+  "disco": "IBEDC",
+  "meter_number": "12345678901",
+  "meter_type": "Prepaid",
+  "amount": 5000,
+  "phone": "08012345678"
+}
+```
+
+The DisCo must be one supported by Linkocial's existing electricity service. The meter number, meter type and amount are validated before purchase.
+
+### Cable TV
+
+```json
+{
+  "service_type": "cable",
+  "cablename": "dstv",
+  "cableplan": "plan-id",
+  "smart_card_number": "1234567890"
+}
+```
+
+The package must exist in the server-side cable catalogue. The customer price is calculated on the server.
+
+### VTU response and retry behavior
+
+A new purchase returns HTTP 202 with `data.order`, including the Linkocial order ID, service type, network/provider category, recipient, plan or amount, NGN charge and current status. Provider references and raw provider responses are not exposed.
+
+An identical retry returns the same order with `idempotency_replayed=true` and does not create another order or wallet debit. Reusing a key with different purchase details returns HTTP 409. The database enforces uniqueness per API-key owner and key, so concurrent identical requests cannot create a second VTU order.
+
+Provider-confirmed success is returned as a completed order. A provider-confirmed failure is returned as `PROVIDER_REJECTED` with the reconciled order. Pending or ambiguous outcomes return HTTP 202 and retain the order for reconciliation; the API does not automatically retry the provider call or refund an uncertain purchase. Check `GET /orders/vtu` for later status updates.
+
+### VTU error codes
+
+| HTTP | Error code | Meaning |
+|---|---|---|
+| 402 | `INSUFFICIENT_BALANCE` | Wallet balance is insufficient; no VTU order is created |
+| 404 | `PRODUCT_UNAVAILABLE` | Selected data plan or cable package is not in the active server-side catalogue |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | Key was already used with different purchase details |
+| 422 | `IDEMPOTENCY_KEY_REQUIRED` | Missing or invalid Idempotency-Key |
+| 422 | `VALIDATION_ERROR` | Invalid service type, recipient or purchase fields |
+| 422 | `PURCHASE_NOT_CREATED` | Purchase did not start; no order was created |
+| 422 | `PROVIDER_REJECTED` | Provider confirmed failure and the existing refund flow reconciled the order |
 
 ## Place an SMM order
 
