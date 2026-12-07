@@ -70,9 +70,9 @@ This release enables authenticated SMM, virtual-number, VTU and digital-log purc
 
 Do not treat a catalogue entry as a guarantee of live provider stock. The SMM purchase endpoint uses Linkocial's server-side pricing, wallet debit and ledger, and existing asynchronous provider router/refund job. The virtual-number purchase endpoint reuses the existing provider purchase workflow, including its stock checks, live quote validation, wallet/ledger handling, and unresolved-outcome protections. The VTU purchase endpoint reuses the existing airtime, data, electricity and cable workflows, including server-side plan pricing, existing wallet/ledger mutations and provider-outcome reconciliation. The digital-log purchase endpoint reuses the existing local-inventory and Rakib Socials marketplace workflows, including wallet/ledger mutations, stock handling, supplier reconciliation and refund protection. Other write endpoints will only be enabled after they preserve the same protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
 
-### Planned integration specifications (not enabled)
+### Product-specific integration specifications
 
-These documents prepare the next product integrations. They describe design requirements only; proposed write routes and schemas are not live API contracts. Do not call them until the corresponding endpoint is implemented, tested and listed as enabled.
+These documents describe the active product contracts or clearly label integrations that are still planned. Only call purchase operations explicitly listed above as enabled.
 
 - [Virtual Numbers](public-api-v2/virtual-numbers.md)
 - [VTU](public-api-v2/vtu.md) (purchase is enabled; this specification documents the active contract)
