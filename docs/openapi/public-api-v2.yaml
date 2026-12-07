@@ -735,14 +735,16 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/TransactionPaginator'
-    TransactionPaginator:
+    PaginationEnvelope:
       type: object
       required: [current_page, data, per_page, total]
       properties:
         current_page: {type: integer}
         data:
           type: array
-          items: {$ref: '#/components/schemas/WalletTransaction'}
+          items:
+            type: object
+            additionalProperties: true
         first_page_url: {type: [string, 'null'], format: uri}
         from: {type: [integer, 'null']}
         last_page: {type: integer}
@@ -761,6 +763,14 @@ components:
               url: {type: [string, 'null'], format: uri}
               label: {type: string}
               active: {type: boolean}
+    TransactionPaginator:
+      allOf:
+        - $ref: '#/components/schemas/PaginationEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: {$ref: '#/components/schemas/WalletTransaction'}
     WalletTransaction:
       type: object
       required: [id, amount, type, transaction_type, description, reference, created_at]
