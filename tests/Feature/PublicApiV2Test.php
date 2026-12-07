@@ -1133,6 +1133,16 @@ class PublicApiV2Test extends TestCase
             ->assertJsonPath('data.data.0.id', $orderId)
             ->assertJsonPath('data.data.0.delivered_items.0.credential', 'PIXELSUB-API-CREDENTIAL');
 
+        $otherUser = User::factory()->create([
+            'is_active' => true,
+            'email_verified_at' => now(),
+            'api_key' => 'another-ai-api-customer-key',
+        ]);
+        $this->withHeader('Authorization', 'Bearer another-ai-api-customer-key')
+            ->getJson('/api/v2/orders/ai-tools')
+            ->assertOk()
+            ->assertJsonPath('data.data', []);
+
         Http::assertSentCount(1);
         Http::assertSent(function ($request) use ($order) {
             return $request->url() === 'https://pixelsub-production-f248.up.railway.app/api/v1/orders'
@@ -1148,6 +1158,7 @@ class PublicApiV2Test extends TestCase
         $user = $this->apiCustomer(20000);
         $this->configureAiToolPricing();
         $product = $this->aiToolProduct('pixelsub', 2.0, 2);
+        Queue::fake();
 
         Http::fake([
             'https://pixelsub-production-f248.up.railway.app/api/v1/orders' => Http::response([
