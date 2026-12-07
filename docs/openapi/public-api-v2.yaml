@@ -1,0 +1,593 @@
+openapi: 3.1.0
+info:
+  title: Linkocial Public API
+  version: 2.0.0
+  description: |
+    OpenAPI contract for the authenticated Linkocial Public API v2.
+    Base URL: https://linkocial.com/api/v2
+
+    All monetary values are NGN unless explicitly stated otherwise.
+    Purchase requests must use an Idempotency-Key and the same key must only
+    be reused for an identical intended purchase. Provider outcomes that are
+    ambiguous must be reconciled; clients must not create a new key or assume
+    a refund has occurred.
+  contact:
+    name: Linkocial API support
+    url: https://linkocial.com
+servers:
+  - url: https://linkocial.com/api/v2
+    description: Production API base URL
+security:
+  - bearerApiKey: []
+tags:
+  - name: API
+  - name: Account
+  - name: Wallet
+  - name: Catalogues
+  - name: Orders
+paths:
+  /:
+    get:
+      tags: [API]
+      summary: API index
+      operationId: getApiIndex
+      responses:
+        '200':
+          description: API name, version, documentation and available resources
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+  /account:
+    get:
+      tags: [Account]
+      summary: Authenticated account summary
+      operationId: getAccount
+      responses:
+        '200':
+          description: Account details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /wallet:
+    get:
+      tags: [Wallet]
+      summary: Current wallet balance
+      operationId: getWallet
+      responses:
+        '200':
+          description: Wallet balance in NGN
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /wallet/transactions:
+    get:
+      tags: [Wallet]
+      summary: Wallet transaction history
+      operationId: getWalletTransactions
+      parameters: [{$ref: '#/components/parameters/PerPage'}]
+      responses:
+        '200':
+          description: Paginated wallet ledger rows
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /catalog/smm:
+    get:
+      tags: [Catalogues]
+      summary: Active SMM services
+      operationId: getSmmCatalogue
+      responses:
+        '200':
+          description: Active services with server-calculated customer rates
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+  /catalog/digital-logs:
+    get:
+      tags: [Catalogues]
+      summary: Digital-log categories and active products
+      operationId: getDigitalLogsCatalogue
+      responses:
+        '200':
+          description: Categories and active products
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+  /catalog/ai-tools:
+    get:
+      tags: [Catalogues]
+      summary: Active AI-tool products
+      operationId: getAiToolsCatalogue
+      responses:
+        '200':
+          description: Products and current displayed NGN prices
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+  /catalog/data-plans:
+    get:
+      tags: [Catalogues]
+      summary: Published VTU data plans
+      operationId: getDataPlans
+      responses:
+        '200':
+          description: Available data plans; unavailable catalogues may return available=false
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+  /catalog/virtual-numbers/countries:
+    get:
+      tags: [Catalogues]
+      summary: Virtual-number countries
+      operationId: getVirtualNumberCountries
+      parameters:
+        - $ref: '#/components/parameters/VirtualNumberServer'
+      responses:
+        '200':
+          description: Provider country catalogue
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '422':
+          description: Invalid provider
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  /catalog/virtual-numbers/products:
+    get:
+      tags: [Catalogues]
+      summary: Virtual-number products for a country
+      operationId: getVirtualNumberProducts
+      parameters:
+        - name: country
+          in: query
+          required: true
+          schema: {type: string, maxLength: 100}
+        - $ref: '#/components/parameters/VirtualNumberServer'
+      responses:
+        '200':
+          description: Country-specific products
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '422':
+          description: Invalid query
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  /catalog/virtual-numbers/quote:
+    get:
+      tags: [Catalogues]
+      summary: Live virtual-number price and availability quote
+      description: Informational only; purchase independently revalidates price and stock. A quote is not a reservation.
+      operationId: getVirtualNumberQuote
+      parameters:
+        - name: country
+          in: query
+          required: true
+          schema: {type: string, maxLength: 100}
+        - name: product
+          in: query
+          required: true
+          schema: {type: string, maxLength: 100}
+        - $ref: '#/components/parameters/VirtualNumberServer'
+      responses:
+        '200':
+          description: Live quote
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '422':
+          description: Invalid query
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '503':
+          description: Provider or quote unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  /orders/smm:
+    get:
+      tags: [Orders]
+      summary: List authenticated user's SMM orders
+      operationId: listSmmOrders
+      parameters: [{$ref: '#/components/parameters/PerPage'}]
+      responses:
+        '200':
+          description: Paginated SMM order history
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+    post:
+      tags: [Orders]
+      summary: Create an SMM order
+      operationId: createSmmOrder
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [service_id, link, quantity]
+              properties:
+                service_id: {type: integer, minimum: 1}
+                link: {type: string, format: uri, maxLength: 2048}
+                quantity: {type: integer, minimum: 1}
+      responses:
+        '202':
+          description: Order accepted for asynchronous processing
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '402': {$ref: '#/components/responses/InsufficientBalance'}
+        '404':
+          description: Service unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '409':
+          description: Idempotency key reused with different payload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '422':
+          description: Validation or quantity error
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  /orders/virtual-numbers:
+    get:
+      tags: [Orders]
+      summary: List authenticated user's virtual-number orders
+      operationId: listVirtualNumberOrders
+      parameters: [{$ref: '#/components/parameters/PerPage'}]
+      responses:
+        '200':
+          description: Paginated virtual-number order history
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+    post:
+      tags: [Orders]
+      summary: Purchase a virtual number
+      operationId: createVirtualNumberOrder
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [country, product]
+              properties:
+                country: {type: string, maxLength: 100}
+                product: {type: string, maxLength: 100}
+                server: {type: string, enum: [server1, server2, server3, server4], default: server1}
+                expected_price: {type: number, minimum: 0}
+      responses:
+        '202':
+          description: Purchase accepted or awaiting provider verification
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '402': {$ref: '#/components/responses/InsufficientBalance'}
+        '409':
+          description: Number unavailable, quote conflict, or idempotency key reused with a different payload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '422':
+          description: Invalid request or idempotency key
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '429':
+          description: Another purchase is in progress
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '503':
+          description: Provider unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  /orders/vtu:
+    get:
+      tags: [Orders]
+      summary: List authenticated user's VTU orders
+      operationId: listVtuOrders
+      parameters: [{$ref: '#/components/parameters/PerPage'}]
+      responses:
+        '200':
+          description: Paginated VTU order history
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+    post:
+      tags: [Orders]
+      summary: Purchase airtime, data, electricity or cable TV
+      operationId: createVtuOrder
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [service_type, network, phone, amount]
+                  properties:
+                    service_type: {const: airtime}
+                    network: {type: integer, minimum: 1}
+                    phone: {type: string, minLength: 10, maxLength: 20}
+                    amount: {type: number, minimum: 50, maximum: 1000000}
+                - type: object
+                  additionalProperties: false
+                  required: [service_type, network, phone, plan]
+                  properties:
+                    service_type: {const: data}
+                    network: {type: integer, minimum: 1}
+                    phone: {type: string, minLength: 10, maxLength: 20}
+                    plan: {type: integer, minimum: 1}
+                - type: object
+                  additionalProperties: false
+                  required: [service_type, disco, meter_number, meter_type, amount, phone]
+                  properties:
+                    service_type: {const: electricity}
+                    disco: {type: string, maxLength: 100}
+                    meter_number: {type: string, minLength: 6, maxLength: 40}
+                    meter_type: {type: string, enum: [Prepaid, Postpaid, prepaid, postpaid]}
+                    amount: {type: number, minimum: 500, maximum: 1000000}
+                    phone: {type: string, minLength: 10, maxLength: 20}
+                - type: object
+                  additionalProperties: false
+                  required: [service_type, cablename, cableplan, smart_card_number]
+                  properties:
+                    service_type: {const: cable}
+                    cablename: {type: string, maxLength: 100}
+                    cableplan: {type: integer, minimum: 1}
+                    smart_card_number: {type: string, minLength: 6, maxLength: 40}
+      responses:
+        '202':
+          description: Purchase accepted or completed; poll order history for status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '402': {$ref: '#/components/responses/InsufficientBalance'}
+        '404':
+          description: Selected data plan or cable package unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '409':
+          description: Idempotency key reused with different payload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '422':
+          description: Validation, unsupported type, or provider-confirmed rejection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  /orders/digital-logs:
+    get:
+      tags: [Orders]
+      summary: List authenticated user's digital-log orders
+      operationId: listDigitalLogOrders
+      parameters: [{$ref: '#/components/parameters/PerPage'}]
+      responses:
+        '200':
+          description: Paginated order history; completed delivery data is owner-scoped
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+    post:
+      tags: [Orders]
+      summary: Purchase a digital-log product
+      operationId: createDigitalLogOrder
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [product_id, quantity]
+              properties:
+                product_id: {type: integer, minimum: 1}
+                quantity: {type: integer, minimum: 1, maximum: 1000}
+      responses:
+        '202':
+          description: Purchase processing or completed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '200':
+          description: Completed idempotent replay
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '402': {$ref: '#/components/responses/InsufficientBalance'}
+        '404':
+          description: Product unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '409':
+          description: Insufficient stock or idempotency key reused with different payload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '422':
+          description: Validation or supplier rejection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500':
+          description: Unexpected failure; check order history before retrying
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  /orders/ai-tools:
+    get:
+      tags: [Orders]
+      summary: List authenticated user's AI-tool orders
+      operationId: listAiToolOrders
+      parameters: [{$ref: '#/components/parameters/PerPage'}]
+      responses:
+        '200':
+          description: Paginated order history; completed credentials are owner-scoped
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+    post:
+      tags: [Orders]
+      summary: Purchase an AI-tool product
+      operationId: createAiToolOrder
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [product_id, quantity]
+              properties:
+                product_id: {type: integer, minimum: 1}
+                quantity: {type: integer, minimum: 1, maximum: 9999}
+      responses:
+        '202':
+          description: Purchase processing or awaiting provider verification
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '200':
+          description: Completed idempotent replay
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '402': {$ref: '#/components/responses/InsufficientBalance'}
+        '404':
+          description: Product unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '409':
+          description: Idempotency key reused with different payload
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '422':
+          description: Validation or provider outcome requiring review
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500':
+          description: Purchase could not be created; check order history before retrying
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+components:
+  securitySchemes:
+    bearerApiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: Linkocial API key
+      description: Use the API key from the Linkocial profile. Never send it in a URL.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique key per intended purchase. Reuse only for an identical request payload.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._:-]{8,128}$'
+    PerPage:
+      name: per_page
+      in: query
+      required: false
+      description: Page size; values are clamped by the API to the inclusive range 1–100.
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
+    VirtualNumberServer:
+      name: server
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [server1, server2, server3, server4]
+        default: server1
+  responses:
+    Unauthorized:
+      description: Missing or invalid API key
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+    Forbidden:
+      description: Account inactive or email not verified
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+    InsufficientBalance:
+      description: Wallet balance is insufficient; no purchase should be retried with a new key
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  schemas:
+    SuccessEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success: {type: boolean, const: true}
+        data:
+          description: Endpoint-specific response payload
+          type: object
+          additionalProperties: true
+    ErrorEnvelope:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            details:
+              type: object
+              additionalProperties: true
