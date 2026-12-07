@@ -92,7 +92,7 @@ Both local inventory and products mapped to Rakib Socials are supported. Complet
 
 AI-tool purchases are enabled through `POST /orders/ai-tools`. Send `product_id` from `GET /catalog/ai-tools`, `quantity`, and a unique `Idempotency-Key` header. The server calculates NGN pricing and uses the provider configured on the product.
 
-The endpoint reuses the existing AI Tools marketplace purchase flow for Alaric and PixelSub, including wallet debits, provider idempotency, polling, encrypted credential delivery and existing confirmed-failure refund handling. Ambiguous provider outcomes remain under review and are not automatically refunded or resubmitted. See the [AI Tools contract](public-api-v2/ai-tools.md) for request examples, responses and error codes.
+The endpoint reuses the existing AI Tools marketplace purchase flow for Alaric and PixelSub, including wallet debits, provider idempotency, polling, encrypted credential delivery and existing confirmed-failure refund handling. Completed asynchronous deliveries are returned through `GET /orders/ai-tools`. Ambiguous provider outcomes remain under review and are not automatically refunded or resubmitted. A later provider `FAILED` status requires support review and is not automatically refunded. See the [AI Tools contract](public-api-v2/ai-tools.md) for request examples, responses and error codes.
 
 ## Virtual-number catalogue and purchase
 
