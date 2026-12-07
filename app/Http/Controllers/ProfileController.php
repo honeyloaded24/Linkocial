@@ -22,7 +22,7 @@ class ProfileController extends Controller
             'api_key' => null,
         ])->save();
 
-        \\App\\Models\\ActivityLog::log("Generated new API key", $user);
+        \App\Models\ActivityLog::log("Generated new API key", $user);
 
         return back()->with('success', 'New API key generated successfully.')->with('new_api_key', $newKey);
     }
@@ -35,7 +35,7 @@ class ProfileController extends Controller
             'api_key_hash' => null,
         ])->save();
 
-        \\App\\Models\\ActivityLog::log("Deleted API key", $user);
+        \App\Models\ActivityLog::log("Deleted API key", $user);
 
         return back()->with('success', 'API key deleted.');
     }
@@ -51,7 +51,7 @@ class ProfileController extends Controller
         $user->save();
 
         $status = $user->two_factor_enabled ? 'enabled' : 'disabled';
-        \\App\\Models\\ActivityLog::log("Two-Factor Authentication $status", $user);
+        \App\Models\ActivityLog::log("Two-Factor Authentication $status", $user);
 
         return back()->with('success', "Two-Factor Authentication has been $status.");
     }
