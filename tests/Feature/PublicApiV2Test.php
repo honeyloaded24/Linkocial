@@ -799,6 +799,7 @@ class PublicApiV2Test extends TestCase
         return LogProduct::create([
             'type' => 'local',
             'name' => 'Local Digital Log',
+            'base_api_price' => 0,
             'unit_price' => $price,
             'our_price' => $price,
             'in_stock' => $stock,
