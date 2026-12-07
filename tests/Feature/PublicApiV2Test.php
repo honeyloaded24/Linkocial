@@ -11,6 +11,7 @@ use App\Models\Transaction;
 use App\Models\VirtualNumberOrder;
 use App\Http\Controllers\VirtualNumberController;
 use App\Http\Controllers\VtuController;
+use App\Services\GongozconceptApi;
 use App\Models\VtuOrder;
 use Illuminate\Http\Request;
 use App\Jobs\ProcessSmmOrder;
@@ -705,6 +706,86 @@ class PublicApiV2Test extends TestCase
         ])->assertStatus(202)
             ->assertJsonPath('data.order.status', 'processing')
             ->assertJsonPath('data.provider_outcome', 'verification_required');
+    }
+
+
+    public function test_vtu_api_airtime_uses_existing_wallet_and_ledger_flow_on_success(): void
+    {
+        $user = $this->apiCustomer(5000);
+        $provider = \\Mockery::mock(GongozconceptApi::class);
+        $provider->shouldReceive('buyAirtime')->once()->andReturn(['status' => 'successful']);
+        app()->instance(GongozconceptApi::class, $provider);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'vtu-live-flow-success-2026',
+        ])->postJson('/api/v2/orders/vtu', [
+            'service_type' => 'airtime',
+            'network' => 1,
+            'phone' => '08012345678',
+            'amount' => 100,
+        ])->assertStatus(202)
+            ->assertJsonPath('data.order.status', 'completed');
+
+        $this->assertEquals(4900.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->where('transaction_type', 'vtu_airtime')->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
+        $this->assertSame(1, VtuOrder::where('user_id', $user->id)->count());
+    }
+
+    public function test_vtu_api_airtime_ambiguous_provider_result_keeps_debit_and_does_not_refund(): void
+    {
+        $user = $this->apiCustomer(5000);
+        $provider = \\Mockery::mock(GongozconceptApi::class);
+        $provider->shouldReceive('buyAirtime')->once()->andReturn([
+            'status' => false,
+            'ambiguous' => true,
+            'message' => 'Provider outcome could not be confirmed.',
+        ]);
+        app()->instance(GongozconceptApi::class, $provider);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'vtu-live-flow-ambiguous-2026',
+        ])->postJson('/api/v2/orders/vtu', [
+            'service_type' => 'airtime',
+            'network' => 1,
+            'phone' => '08012345678',
+            'amount' => 100,
+        ])->assertStatus(202)
+            ->assertJsonPath('data.order.status', 'processing')
+            ->assertJsonPath('data.provider_outcome', 'verification_required');
+
+        $this->assertEquals(4900.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
+    }
+
+    public function test_vtu_api_airtime_refunds_only_after_provider_returns_a_definitive_failure(): void
+    {
+        $user = $this->apiCustomer(5000);
+        $provider = \\Mockery::mock(GongozconceptApi::class);
+        $provider->shouldReceive('buyAirtime')->once()->andReturn([
+            'status' => false,
+            'message' => 'The requested service is unavailable.',
+        ]);
+        app()->instance(GongozconceptApi::class, $provider);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'vtu-live-flow-failure-2026',
+        ])->postJson('/api/v2/orders/vtu', [
+            'service_type' => 'airtime',
+            'network' => 1,
+            'phone' => '08012345678',
+            'amount' => 100,
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'PROVIDER_REJECTED')
+            ->assertJsonPath('error.details.order.status', 'refunded');
+
+        $this->assertEquals(5000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'credit')->where('transaction_type', 'vtu_refund')->count());
     }
 
 }
