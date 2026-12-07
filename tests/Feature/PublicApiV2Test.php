@@ -35,6 +35,34 @@ class PublicApiV2Test extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_api_rate_limit_bucket_uses_bearer_token_not_caller_controlled_key(): void
+    {
+        $limiter = app(\\Illuminate\\Cache\\RateLimiter::class)->limiter('api');
+        $this->assertNotNull($limiter);
+
+        $firstRequest = Request::create('/api/v2/account?key=caller-value-one', 'GET');
+        $firstRequest->headers->set('Authorization', 'Bearer stable-api-token');
+        $firstRequest->merge(['key' => 'caller-value-one']);
+
+        $secondRequest = Request::create('/api/v2/account?key=caller-value-two', 'GET');
+        $secondRequest->headers->set('Authorization', 'Bearer stable-api-token');
+        $secondRequest->merge(['key' => 'caller-value-two']);
+
+        $firstLimit = $limiter($firstRequest);
+        $secondLimit = $limiter($secondRequest);
+
+        // Caller-controlled query/body values must not rotate the same token's bucket.
+        $this->assertSame($firstLimit->key, $secondLimit->key);
+        $this->assertStringNotContainsString('stable-api-token', $firstLimit->key);
+
+        $otherTokenRequest = Request::create('/api/v2/account?key=caller-value-one', 'GET');
+        $otherTokenRequest->headers->set('Authorization', 'Bearer another-api-token');
+
+        $otherLimit = $limiter($otherTokenRequest);
+        $this->assertNotSame($firstLimit->key, $otherLimit->key);
+        $this->assertSame(300, $firstLimit->maxAttempts);
+    }
+
     public function test_v2_requires_a_bearer_api_key(): void
     {
         $this->getJson('/api/v2/account')
