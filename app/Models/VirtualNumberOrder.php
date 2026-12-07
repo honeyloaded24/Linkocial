@@ -12,6 +12,8 @@ class VirtualNumberOrder extends Model
     protected $fillable = [
         'user_id',
         'api_order_id',
+        'api_idempotency_key',
+        'api_request_hash',
         'phone_number',
         'country',
         'operator',
