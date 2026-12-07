@@ -206,8 +206,8 @@ class PublicApiV2Controller extends Controller
     public function dataPlans(): JsonResponse
     {
         try {
-            $plans = \\App\\Services\\VtuDataService::getPlansWithCustomerPrices();
-        } catch (\\Throwable $exception) {
+            $plans = \App\Services\VtuDataService::getPlansWithCustomerPrices();
+        } catch (\Throwable $exception) {
             return $this->ok(['available' => false, 'plans' => []]);
         }
 
