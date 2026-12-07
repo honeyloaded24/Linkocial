@@ -9,6 +9,7 @@ use App\Models\Service;
 use App\Models\Order;
 use App\Models\Transaction;
 use App\Jobs\ProcessSmmOrder;
+use App\Services\ProviderRouter;
 use App\Services\SmmProviderService;
 use App\Exceptions\ProviderTimeoutException;
 use Illuminate\Support\Facades\Http;
@@ -295,6 +296,69 @@ class PublicApiV2Test extends TestCase
         $this->assertSame(0, Order::count());
         $this->assertSame(0, Transaction::count());
         Queue::assertNothingPushed();
+    }
+
+    public function test_api_smm_confirmed_provider_rejection_refunds_once_through_existing_job(): void
+    {
+        Queue::fake();
+        $user = $this->apiCustomer();
+        $service = $this->activeSmmService();
+
+        Http::fake([
+            'provider.example/api' => Http::sequence()
+                ->push(['balance' => 10000])
+                ->push(['error' => 'service rejected'], 400),
+        ]);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'smm-refund-confirmed-2026',
+        ])->postJson('/api/v2/orders/smm', [
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/example',
+            'quantity' => 1000,
+        ])->assertStatus(202);
+
+        $order = Order::where('user_id', $user->id)->firstOrFail();
+        (new ProcessSmmOrder($order, $service))->handle(app(ProviderRouter::class));
+
+        $this->assertSame('failed', $order->fresh()->status);
+        $this->assertTrue((bool) $order->fresh()->is_refunded);
+        $this->assertEquals(5000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
+        $this->assertSame('REF-SMM-' . $order->id, Transaction::where('user_id', $user->id)->where('type', 'credit')->value('reference'));
+    }
+
+    public function test_api_smm_ambiguous_provider_response_keeps_debit_and_does_not_refund(): void
+    {
+        Queue::fake();
+        $user = $this->apiCustomer();
+        $service = $this->activeSmmService();
+
+        Http::fake([
+            'provider.example/api' => Http::sequence()
+                ->push(['balance' => 10000])
+                ->push(['error' => 'gateway timeout'], 500),
+        ]);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'smm-ambiguous-2026',
+        ])->postJson('/api/v2/orders/smm', [
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/example',
+            'quantity' => 1000,
+        ])->assertStatus(202);
+
+        $order = Order::where('user_id', $user->id)->firstOrFail();
+        (new ProcessSmmOrder($order, $service))->handle(app(ProviderRouter::class));
+
+        $this->assertSame('unresolved', $order->fresh()->status);
+        $this->assertFalse((bool) $order->fresh()->is_refunded);
+        $this->assertEquals(4000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
     }
 
     public function test_smm_provider_5xx_is_preserved_as_ambiguous_not_a_definitive_failure(): void
