@@ -39,6 +39,8 @@ Errors:
 
 All monetary amounts are NGN unless a field explicitly says otherwise. Paginated endpoints accept `per_page` from 1 to 100.
 
+The API is rate-limited to 300 requests per minute per Bearer API key. Requests without a Bearer token are limited by client IP. If you receive HTTP `429`, pause and retry with backoff; do not rotate API keys or request parameters to work around the limit.
+
 ## Available endpoints
 
 | Method | Endpoint | Description |
