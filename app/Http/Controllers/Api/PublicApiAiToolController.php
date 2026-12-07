@@ -43,7 +43,20 @@ class PublicApiAiToolController extends Controller
         ];
 
         if (in_array($order->status, [AiToolOrder::STATUS_FAILED, AiToolOrder::STATUS_REFUNDED], true)) {
-            return $this->error('PROVIDER_REJECTED', 'The provider did not complete this purchase. The order status and existing refund handling are reflected below.', 422, [
+            $refundRecorded = \\App\\Models\\Transaction::where('reference', 'REF-AITOOLS-' . $order->id)
+                ->where('transaction_type', 'ai_tools_refund')
+                ->where('type', 'credit')
+                ->exists();
+
+            $code = $order->status === AiToolOrder::STATUS_REFUNDED
+                ? 'PROVIDER_REFUNDED'
+                : ($refundRecorded ? 'PROVIDER_REJECTED' : 'ORDER_FAILED_REVIEW_REQUIRED');
+
+            $message = $refundRecorded || $order->status === AiToolOrder::STATUS_REFUNDED
+                ? 'The provider did not complete this purchase and the existing refund ledger entry is recorded.'
+                : 'The provider later marked this order failed. It has not been automatically refunded and requires support review.';
+
+            return $this->error($code, $message, 422, [
                 'order' => $summary,
                 'idempotency_replayed' => $replayed,
             ]);
