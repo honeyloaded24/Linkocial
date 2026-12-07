@@ -339,10 +339,10 @@ class PublicApiV2Controller extends Controller
             try {
                 ProcessSmmOrder::dispatch($order, $service);
                 $order->forceFill(['api_dispatch_attempted_at' => now()])->save();
-            } catch (\\Throwable $exception) {
+            } catch (\Throwable $exception) {
                 // The order and debit are already committed. Leave the dispatch
                 // marker empty so the scheduled recovery command can retry safely.
-                \\Illuminate\\Support\\Facades\\Log::error('API SMM order queue dispatch failed; recovery will retry.', [
+                \Illuminate\Support\Facades\Log::error('API SMM order queue dispatch failed; recovery will retry.', [
                     'order_id' => $order->id,
                     'user_id' => $user->id,
                     'error' => $exception->getMessage(),
