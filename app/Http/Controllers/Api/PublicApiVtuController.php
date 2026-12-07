@@ -8,7 +8,6 @@ use App\Models\VtuOrder;
 use App\Models\User;
 use App\Services\VtuCableService;
 use App\Services\VtuDataService;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
