@@ -37,7 +37,7 @@ class AiToolsController extends Controller
         if (!Schema::hasTable('ai_tool_products')) {
             try {
                 \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-            } catch (\Throwable $e) {
+        } catch (\Throwable $e) {
                 Log::warning('AiToolsController: auto-migrate failed: ' . $e->getMessage());
             }
         }
@@ -297,7 +297,7 @@ class AiToolsController extends Controller
                 ]);
 
                 if (!$purchaseUser->deductBalance($totalNgn)) {
-                    throw new \\RuntimeException('INSUFFICIENT_BALANCE');
+                    throw new \RuntimeException('INSUFFICIENT_BALANCE');
                 }
 
                 $debitTx = Transaction::add(
@@ -394,7 +394,7 @@ class AiToolsController extends Controller
                 ->route('ai-tools.order.detail', $order->id)
                 ->with('success', 'Order placed successfully! Your credentials will appear below once delivered.');
 
-        } catch (\\RuntimeException $e) {
+        } catch (\RuntimeException $e) {
             if ($apiMode) {
                 if ($e->getMessage() === 'INSUFFICIENT_BALANCE') {
                     return $this->apiPurchaseError($request, 'INSUFFICIENT_BALANCE', 'Your wallet balance is insufficient for this AI-tool purchase.', 402);
@@ -404,7 +404,7 @@ class AiToolsController extends Controller
             }
 
             return back()->with('error', $e->getMessage());
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             Log::error('AiToolsController@purchase: Unexpected error', [
                 'user_id' => $user->id,
                 'product_id' => $product->id,
