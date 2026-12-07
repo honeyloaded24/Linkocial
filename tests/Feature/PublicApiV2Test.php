@@ -1125,6 +1125,14 @@ class PublicApiV2Test extends TestCase
         $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
         $this->assertEquals(7000.00, (float) $user->fresh()->balance);
 
+        // Later polling may complete the order; order history must then expose
+        // the encrypted-at-rest credential only to the authenticated owner.
+        $this->withHeader('Authorization', 'Bearer api-smm-customer-key')
+            ->getJson('/api/v2/orders/ai-tools')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $orderId)
+            ->assertJsonPath('data.data.0.delivered_items.0.credential', 'PIXELSUB-API-CREDENTIAL');
+
         Http::assertSentCount(1);
         Http::assertSent(function ($request) use ($order) {
             return $request->url() === 'https://pixelsub-production-f248.up.railway.app/api/v1/orders'
@@ -1296,6 +1304,23 @@ class PublicApiV2Test extends TestCase
         $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->where('transaction_type', 'ai_tools')->count());
         Queue::assertPushed(\App\Jobs\PollAiToolOrderStatus::class);
         Http::assertSentCount(1);
+    }
+
+
+
+    public function test_ai_tool_catalogue_returns_the_server_calculated_ngn_price(): void
+    {
+        $this->apiCustomer(5000);
+        $this->configureAiToolPricing();
+        $product = $this->aiToolProduct('pixelsub', 2.0);
+
+        $this->withHeader('Authorization', 'Bearer api-smm-customer-key')
+            ->getJson('/api/v2/catalog/ai-tools')
+            ->assertOk()
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.products.0.id', $product->id)
+            ->assertJsonPath('data.products.0.price', '3000.00')
+            ->assertJsonPath('data.products.0.currency', 'NGN');
     }
 
 
