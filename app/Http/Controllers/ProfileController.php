@@ -16,11 +16,13 @@ class ProfileController extends Controller
     public function generateApiKey()
     {
         $user = Auth::user();
-        $newKey = Str::random(40);
-        $user->api_key = $newKey;
-        $user->save();
+        $newKey = Str::random(64);
+        $user->forceFill([
+            'api_key_hash' => hash('sha256', $newKey),
+            'api_key' => null,
+        ])->save();
 
-        \App\Models\ActivityLog::log("Generated new API key", $user);
+        \\App\\Models\\ActivityLog::log("Generated new API key", $user);
 
         return back()->with('success', 'New API key generated successfully.')->with('new_api_key', $newKey);
     }
@@ -28,10 +30,12 @@ class ProfileController extends Controller
     public function deleteApiKey()
     {
         $user = Auth::user();
-        $user->api_key = null;
-        $user->save();
+        $user->forceFill([
+            'api_key' => null,
+            'api_key_hash' => null,
+        ])->save();
 
-        \App\Models\ActivityLog::log("Deleted API key", $user);
+        \\App\\Models\\ActivityLog::log("Deleted API key", $user);
 
         return back()->with('success', 'API key deleted.');
     }
@@ -47,7 +51,7 @@ class ProfileController extends Controller
         $user->save();
 
         $status = $user->two_factor_enabled ? 'enabled' : 'disabled';
-        \App\Models\ActivityLog::log("Two-Factor Authentication $status", $user);
+        \\App\\Models\\ActivityLog::log("Two-Factor Authentication $status", $user);
 
         return back()->with('success', "Two-Factor Authentication has been $status.");
     }
