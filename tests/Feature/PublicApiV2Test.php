@@ -27,10 +27,9 @@ class PublicApiV2Test extends TestCase
 
     public function test_v2_returns_the_authenticated_account_without_exposing_the_api_key(): void
     {
-        $user = User::factory()->create([
-            'is_active' => true,
-            'email_verified_at' => now(),
-        ]);
+        $user = User::factory()->create();
+        $user->is_active = true;
+        $user->email_verified_at = now();
         $user->api_key = 'test-linkocial-api-key';
         $user->save();
 
@@ -44,7 +43,9 @@ class PublicApiV2Test extends TestCase
 
     public function test_v2_rejects_unverified_accounts(): void
     {
-        $user = User::factory()->create(['is_active' => true, 'email_verified_at' => null]);
+        $user = User::factory()->create();
+        $user->is_active = true;
+        $user->email_verified_at = null;
         $user->api_key = 'unverified-linkocial-api-key';
         $user->save();
 
@@ -56,10 +57,9 @@ class PublicApiV2Test extends TestCase
 
     public function test_v2_rejects_inactive_accounts(): void
     {
-        $user = User::factory()->create([
-            'is_active' => false,
-            'email_verified_at' => now(),
-        ]);
+        $user = User::factory()->create();
+        $user->is_active = false;
+        $user->email_verified_at = now();
         $user->api_key = 'inactive-linkocial-api-key';
         $user->save();
 

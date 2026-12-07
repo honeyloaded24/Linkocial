@@ -45,8 +45,7 @@ class PublicApiV2Controller extends Controller
             'authentication' => 'Bearer API key',
             'available_resources' => [
                 'account', 'wallet', 'wallet.transactions',
-                'catalog.smm', 'catalog.virtual-numbers', 'catalog.airtime',
-                'catalog.data', 'catalog.electricity', 'catalog.cable',
+                'catalog.smm', 'catalog.data-plans', 'catalog.digital-logs', 'catalog.ai-tools',
                 'catalog.digital-logs', 'catalog.ai-tools',
                 'orders.smm', 'orders.virtual-numbers', 'orders.vtu',
                 'orders.digital-logs', 'orders.ai-tools',
@@ -133,7 +132,7 @@ class PublicApiV2Controller extends Controller
             ]);
 
         return $this->ok([
-            'categories' => LogCategory::query()->orderBy('name')->get(['id', 'name', 'slug']),
+            'categories' => LogCategory::query()->orderBy('name')->get(['id', 'name']),
             'products' => $products,
         ]);
     }
