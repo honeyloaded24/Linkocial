@@ -873,10 +873,13 @@ components:
               properties:
                 available: {type: boolean}
                 plans:
-                  type: object
-                  additionalProperties:
-                    type: array
-                    items: {$ref: '#/components/schemas/VtuDataPlan'}
+                  oneOf:
+                    - type: object
+                      additionalProperties:
+                        type: array
+                        items: {$ref: '#/components/schemas/VtuDataPlan'}
+                    - type: array
+                      maxItems: 0
     SmmOrderHistoryResponse:
       allOf:
         - $ref: '#/components/schemas/SuccessEnvelope'
