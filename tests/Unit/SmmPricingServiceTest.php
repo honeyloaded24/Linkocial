@@ -249,7 +249,7 @@ class SmmPricingServiceTest extends TestCase
         Setting::set('usd_to_ngn_rate', '1550');
 
         // The product-specific BOOST rate takes precedence over the global platform rate.
-        \\App\\Models\\ProductPricingSetting::where('product_key', 'boost')
+        \App\Models\ProductPricingSetting::where('product_key', 'boost')
             ->update(['fix_rate' => 1475]);
 
         $this->assertEquals(
