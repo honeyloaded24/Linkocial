@@ -31,6 +31,41 @@ jobs:
       - name: PHP Syntax Check
         run: find app routes database bootstrap config -type f -name '*.php' -print0 | xargs -0 -n1 php -l
 
+      - name: Validate OpenAPI document and local references
+        run: |
+          ruby <<'RUBY'
+          require 'yaml'
+
+          path = 'docs/openapi/public-api-v2.yaml'
+          document = YAML.load_file(path, aliases: true)
+          abort 'OpenAPI version must be 3.1.0' unless document['openapi'] == '3.1.0'
+
+          resolve_pointer = lambda do |ref|
+            tokens = ref.delete_prefix('#/').split('/').map { |token| token.gsub('~1', '/').gsub('~0', '~') }
+            tokens.reduce(document) do |current, token|
+              case current
+              when Hash then current.fetch(token)
+              when Array then current.fetch(Integer(token))
+              else raise "Cannot resolve #{ref} at #{token}"
+              end
+            end
+          end
+
+          check_refs = lambda do |node|
+            case node
+            when Hash
+              ref = node['$ref']
+              resolve_pointer.call(ref) if ref&.start_with?('#/')
+              node.each_value { |value| check_refs.call(value) }
+            when Array
+              node.each { |value| check_refs.call(value) }
+            end
+          end
+
+          check_refs.call(document)
+          puts "Validated #{path}: OpenAPI 3.1 YAML and all local references resolve."
+          RUBY
+
       - name: Get Composer Cache Directory
         id: composer-cache
         run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
