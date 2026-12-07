@@ -24,6 +24,7 @@ class Order extends Model
         'is_refunded',
         'error_log',
         'api_idempotency_key',
+        'api_dispatch_attempted_at',
     ];
 
     protected $casts = [
@@ -31,6 +32,7 @@ class Order extends Model
         'provider_cost' => 'decimal:4',
         'start_count' => 'integer',
         'remains' => 'integer',
+        'api_dispatch_attempted_at' => 'datetime',
     ];
 
     /**
