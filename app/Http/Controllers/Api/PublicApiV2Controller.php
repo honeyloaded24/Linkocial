@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Validator;
 use App\Jobs\ProcessSmmOrder;
 use App\Models\User;
 use App\Services\SmmPricingService;
+use App\Http\Controllers\VirtualNumberController;
+use Illuminate\Support\Facades\Auth;
 
 class PublicApiV2Controller extends Controller
 {
@@ -86,8 +88,8 @@ class PublicApiV2Controller extends Controller
             'authentication' => 'Bearer API key',
             'available_resources' => [
                 'account', 'wallet', 'wallet.transactions',
-                'catalog.smm', 'catalog.data-plans', 'catalog.digital-logs', 'catalog.ai-tools',
-                'smm.purchase', 'orders.smm', 'orders.virtual-numbers', 'orders.vtu',
+                'catalog.smm', 'catalog.data-plans', 'catalog.digital-logs', 'catalog.ai-tools', 'catalog.virtual-numbers',
+                'smm.purchase', 'virtual-numbers.purchase', 'orders.smm', 'orders.virtual-numbers', 'orders.vtu',
                 'orders.digital-logs', 'orders.ai-tools',
             ],
             'write_operations' => 'SMM purchase is enabled. Other product purchase and account-changing operations remain unavailable until documented here.',
@@ -347,6 +349,201 @@ class PublicApiV2Controller extends Controller
             ->latest('id')->paginate($this->pageSize($request));
 
         return $this->ok($orders);
+    }
+
+    private function withVirtualNumberUser(Request $request, callable $callback): mixed
+    {
+        $guard = Auth::guard();
+        $previousUser = $guard->user();
+        $guard->setUser($this->user($request));
+
+        try {
+            return $callback(app(VirtualNumberController::class));
+        } finally {
+            if ($previousUser) {
+                $guard->setUser($previousUser);
+            } else {
+                $guard->forgetUser();
+            }
+        }
+    }
+
+    private function virtualNumberCatalogueResult(JsonResponse $response, string $errorCode): JsonResponse
+    {
+        $payload = $response->getData(true);
+        if ($response->getStatusCode() >= 400 || (is_array($payload) && array_key_exists('success', $payload) && !$payload['success'])) {
+            $status = $response->getStatusCode() >= 400 ? $response->getStatusCode() : 409;
+            $message = is_array($payload)
+                ? (string) ($payload['message'] ?? $payload['error'] ?? 'The virtual-number catalogue is temporarily unavailable.')
+                : 'The virtual-number catalogue is temporarily unavailable.';
+            return $this->error($errorCode, $message, $status);
+        }
+
+        return $this->ok($payload);
+    }
+
+    public function virtualNumberCountries(Request $request): JsonResponse
+    {
+        $server = (string) $request->query('server', 'server1');
+        if (!in_array($server, ['server1', 'server2', 'server3', 'server4'], true)) {
+            return $this->error('INVALID_PROVIDER', 'Choose a supported virtual-number server.', 422);
+        }
+
+        $request->query->set('server', $server);
+        $response = $this->withVirtualNumberUser($request, fn ($controller) => $controller->getCountries($request));
+        return $this->virtualNumberCatalogueResult($response, 'COUNTRY_CATALOGUE_UNAVAILABLE');
+    }
+
+    public function virtualNumberProducts(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->query(), [
+            'country' => ['required', 'string', 'max:100'],
+            'server' => ['nullable', 'in:server1,server2,server3,server4'],
+        ]);
+        if ($validator->fails()) {
+            return $this->error('VALIDATION_ERROR', 'A valid country and provider server are required.', 422, [
+                'fields' => $validator->errors(),
+            ]);
+        }
+
+        $request->query->set('server', (string) $request->query('server', 'server1'));
+        $response = $this->withVirtualNumberUser($request, fn ($controller) => $controller->getProducts($request));
+        if ($response->getStatusCode() >= 400) {
+            return $this->virtualNumberCatalogueResult($response, 'PRODUCT_CATALOGUE_UNAVAILABLE');
+        }
+
+        return $this->ok($response->getData(true));
+    }
+
+    public function virtualNumberQuote(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->query(), [
+            'country' => ['required', 'string', 'max:100'],
+            'product' => ['required', 'string', 'max:100'],
+            'server' => ['nullable', 'in:server1,server2,server3,server4'],
+        ]);
+        if ($validator->fails()) {
+            return $this->error('VALIDATION_ERROR', 'A valid country, product and provider server are required.', 422, [
+                'fields' => $validator->errors(),
+            ]);
+        }
+
+        $request->query->set('server', (string) $request->query('server', 'server1'));
+        $response = $this->withVirtualNumberUser($request, fn ($controller) => $controller->getLiveQuote($request));
+        return $this->virtualNumberCatalogueResult($response, 'QUOTE_UNAVAILABLE');
+    }
+
+    private function virtualNumberOrderPayload(VirtualNumberOrder $order): array
+    {
+        return [
+            'id' => (int) $order->id,
+            'phone_number' => (string) $order->phone_number,
+            'country' => (string) $order->country,
+            'operator' => (string) $order->operator,
+            'server' => (string) $order->server,
+            'product' => (string) $order->product,
+            'charge' => number_format((float) $order->cost, 2, '.', ''),
+            'currency' => 'NGN',
+            'status' => (string) $order->status,
+            'sms_code' => $order->sms_code,
+            'sms_text' => $order->sms_text,
+            'expires_at' => $order->expires_at,
+            'created_at' => $order->created_at,
+        ];
+    }
+
+    public function createVirtualNumberOrder(Request $request): JsonResponse
+    {
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key', ''));
+        if (!preg_match('/^[A-Za-z0-9._:-]{8,128}$/D', $idempotencyKey)) {
+            return $this->error('IDEMPOTENCY_KEY_REQUIRED', 'Send a unique Idempotency-Key header containing 8 to 128 letters, numbers, dots, underscores, colons or hyphens.', 422);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'country' => ['required', 'string', 'max:100'],
+            'product' => ['required', 'string', 'max:100'],
+            'server' => ['nullable', 'in:server1,server2,server3,server4'],
+            'expected_price' => ['nullable', 'numeric', 'min:0'],
+        ]);
+        if ($validator->fails()) {
+            return $this->error('VALIDATION_ERROR', 'The virtual-number purchase details are invalid.', 422, [
+                'fields' => $validator->errors(),
+            ]);
+        }
+
+        $country = (string) $request->input('country');
+        $product = (string) $request->input('product');
+        $server = (string) $request->input('server', 'server1');
+        $expectedPrice = $request->filled('expected_price')
+            ? number_format((float) $request->input('expected_price'), 2, '.', '')
+            : null;
+        $payloadHash = hash('sha256', json_encode([
+            'country' => $country,
+            'product' => $product,
+            'server' => $server,
+            'expected_price' => $expectedPrice,
+        ], JSON_UNESCAPED_SLASHES));
+
+        $user = $this->user($request);
+        $existing = VirtualNumberOrder::where('user_id', $user->id)
+            ->where('api_idempotency_key', $idempotencyKey)
+            ->first();
+        if ($existing) {
+            if (!hash_equals((string) $existing->api_request_hash, $payloadHash)) {
+                return $this->error('IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was already used with different virtual-number purchase details.', 409);
+            }
+
+            return $this->ok([
+                'order' => $this->virtualNumberOrderPayload($existing),
+                'idempotency_replayed' => true,
+            ], 200);
+        }
+
+        $request->merge(['server' => $server]);
+        $request->attributes->set('public_api_idempotency_key', $idempotencyKey);
+        $request->attributes->set('public_api_request_hash', $payloadHash);
+
+        $purchaseResponse = $this->withVirtualNumberUser(
+            $request,
+            fn ($controller) => $controller->purchase($request)
+        );
+        $body = $purchaseResponse->getData(true);
+        $orderId = is_array($body) ? ($body['order_id'] ?? data_get($body, 'order.id')) : null;
+        $order = $orderId
+            ? VirtualNumberOrder::where('user_id', $user->id)->whereKey($orderId)->first()
+            : VirtualNumberOrder::where('user_id', $user->id)
+                ->where('api_idempotency_key', $idempotencyKey)
+                ->first();
+
+        if ($order && in_array($order->status, ['processing', 'unresolved'], true)) {
+            return $this->ok([
+                'order' => $this->virtualNumberOrderPayload($order),
+                'idempotency_replayed' => false,
+                'provider_outcome' => $order->status === 'unresolved' ? 'verification_required' : 'processing',
+            ], 202);
+        }
+
+        if (is_array($body) && !empty($body['success']) && !empty($body['order']) && $order) {
+            return $this->ok([
+                'order' => $this->virtualNumberOrderPayload($order),
+                'idempotency_replayed' => false,
+            ], 202);
+        }
+
+        $status = $purchaseResponse->getStatusCode();
+        $message = is_array($body)
+            ? (string) ($body['error'] ?? $body['message'] ?? 'The virtual-number purchase could not be completed.')
+            : 'The virtual-number purchase could not be completed.';
+        $code = match ($status) {
+            402 => 'INSUFFICIENT_BALANCE',
+            409 => 'NUMBER_UNAVAILABLE_OR_CONFLICT',
+            429 => 'PURCHASE_IN_PROGRESS',
+            503 => 'PROVIDER_UNAVAILABLE',
+            504 => 'PROVIDER_OUTCOME_UNRESOLVED',
+            default => 'VIRTUAL_NUMBER_PURCHASE_FAILED',
+        };
+        $details = $order ? ['order' => $this->virtualNumberOrderPayload($order)] : [];
+        return $this->error($code, $message, $status >= 400 ? $status : 400, $details);
     }
 
     public function virtualNumberOrders(Request $request): JsonResponse
