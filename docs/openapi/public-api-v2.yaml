@@ -257,7 +257,7 @@ paths:
           description: Paginated SMM order history
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/SmmOrderHistoryResponse'}
     post:
       tags: [Orders]
       summary: Create an SMM order
@@ -283,12 +283,12 @@ paths:
           description: Order accepted for asynchronous processing
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/SmmPurchaseResponse'}
         '200':
           description: Idempotent replay
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/SmmPurchaseResponse'}
         '402': {$ref: '#/components/responses/InsufficientBalance'}
         '404':
           description: Service unavailable
@@ -319,7 +319,7 @@ paths:
           description: Paginated virtual-number order history
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/VirtualNumberOrderHistoryResponse'}
     post:
       tags: [Orders]
       summary: Purchase a virtual number
@@ -345,12 +345,12 @@ paths:
           description: Purchase accepted or awaiting provider verification
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/VirtualNumberPurchaseResponse'}
         '200':
           description: Idempotent replay
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/VirtualNumberPurchaseResponse'}
         '400':
           description: Purchase rejected before provider fulfilment, such as an unsafe price condition
           content:
@@ -404,7 +404,7 @@ paths:
           description: Paginated VTU order history
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/VtuOrderHistoryResponse'}
     post:
       tags: [Orders]
       summary: Purchase airtime, data, electricity or cable TV
@@ -458,12 +458,12 @@ paths:
           description: Purchase accepted or completed; poll order history for status
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/VtuPurchaseResponse'}
         '200':
           description: Idempotent replay
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/VtuPurchaseResponse'}
         '402': {$ref: '#/components/responses/InsufficientBalance'}
         '404':
           description: Selected data plan or cable package unavailable
@@ -494,7 +494,7 @@ paths:
           description: Paginated order history; completed delivery data is owner-scoped
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/DigitalLogOrderHistoryResponse'}
     post:
       tags: [Orders]
       summary: Purchase a digital-log product
@@ -519,12 +519,12 @@ paths:
           description: Purchase processing or completed
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/DigitalLogPurchaseResponse'}
         '200':
           description: Completed idempotent replay
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/DigitalLogPurchaseResponse'}
         '402': {$ref: '#/components/responses/InsufficientBalance'}
         '404':
           description: Product unavailable
@@ -560,7 +560,7 @@ paths:
           description: Paginated order history; completed credentials are owner-scoped
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/AiToolOrderHistoryResponse'}
     post:
       tags: [Orders]
       summary: Purchase an AI-tool product
@@ -585,12 +585,12 @@ paths:
           description: Purchase processing or awaiting provider verification
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/AiToolPurchaseResponse'}
         '200':
           description: Completed idempotent replay
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/AiToolPurchaseResponse'}
         '402': {$ref: '#/components/responses/InsufficientBalance'}
         '404':
           description: Product unavailable
@@ -867,6 +867,277 @@ components:
                   items:
                     type: object
                     additionalProperties: true
+    SmmOrderHistoryResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/SmmOrderPaginator'}
+    SmmOrderPaginator:
+      allOf:
+        - $ref: '#/components/schemas/TransactionPaginator'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                required: [id, service_id, link, quantity, charge, status, created_at]
+                properties:
+                  id: {type: integer}
+                  service_id: {type: integer}
+                  link: {type: string, format: uri}
+                  quantity: {type: integer}
+                  charge: {type: string}
+                  status: {type: string}
+                  start_count: {type: [integer, 'null']}
+                  remains: {type: [integer, 'null']}
+                  created_at: {type: [string, 'null'], format: date-time}
+    SmmPurchaseResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [order, idempotency_replayed]
+              properties:
+                order:
+                  type: object
+                  required: [id, service_id, service_name, link, quantity, charge, currency, status, created_at]
+                  properties:
+                    id: {type: integer}
+                    service_id: {type: integer}
+                    service_name: {type: string}
+                    link: {type: string, format: uri}
+                    quantity: {type: integer}
+                    charge: {type: string}
+                    currency: {type: string, const: NGN}
+                    status: {type: string}
+                    created_at: {type: [string, 'null'], format: date-time}
+                idempotency_replayed: {type: boolean}
+    VirtualNumberOrderHistoryResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/TransactionPaginator'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id: {type: integer}
+                          phone_number: {type: [string, 'null']}
+                          country: {type: [string, 'null']}
+                          operator: {type: [string, 'null']}
+                          product: {type: [string, 'null']}
+                          cost: {type: [number, string]}
+                          status: {type: string}
+                          sms_text: {type: [string, 'null']}
+                          sms_code: {type: [string, 'null']}
+                          expires_at: {type: [string, 'null'], format: date-time}
+                          created_at: {type: [string, 'null'], format: date-time}
+    VirtualNumberPurchaseResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [order, idempotency_replayed]
+              properties:
+                order:
+                  type: object
+                  required: [id, phone_number, country, operator, server, product, charge, currency, status, sms_code, sms_text, expires_at, created_at]
+                  properties:
+                    id: {type: integer}
+                    phone_number: {type: string}
+                    country: {type: string}
+                    operator: {type: string}
+                    server: {type: string}
+                    product: {type: string}
+                    charge: {type: string}
+                    currency: {type: string, const: NGN}
+                    status: {type: string}
+                    sms_code: {type: [string, 'null']}
+                    sms_text: {type: [string, 'null']}
+                    expires_at: {type: [string, 'null'], format: date-time}
+                    created_at: {type: [string, 'null'], format: date-time}
+                idempotency_replayed: {type: boolean}
+                provider_outcome: {type: string, enum: [processing, verification_required]}
+    VtuOrderHistoryResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/TransactionPaginator'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id: {type: integer}
+                          service_type: {type: string}
+                          network: {type: [string, integer]}
+                          phone_or_meter: {type: [string, 'null']}
+                          plan_or_amount: {}
+                          cost: {type: [number, string]}
+                          status: {type: string}
+                          created_at: {type: [string, 'null'], format: date-time}
+    VtuPurchaseResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [order, idempotency_replayed]
+              properties:
+                order:
+                  type: object
+                  required: [id, service_type, network, recipient, plan_or_amount, charge, currency, status, created_at]
+                  properties:
+                    id: {type: integer}
+                    service_type: {type: string}
+                    network: {type: string}
+                    recipient: {type: string}
+                    plan_or_amount: {}
+                    charge: {type: string}
+                    currency: {type: string, const: NGN}
+                    status: {type: string}
+                    created_at: {type: [string, 'null'], format: date-time}
+                idempotency_replayed: {type: boolean}
+                provider_outcome: {type: string, enum: [processing, verification_required]}
+    DigitalLogOrderHistoryResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/TransactionPaginator'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id: {type: integer}
+                          product_name: {type: string}
+                          quantity: {type: integer}
+                          total_cost: {type: [number, string]}
+                          status: {type: string}
+                          external_order_id: {type: [string, 'null']}
+                          created_at: {type: [string, 'null'], format: date-time}
+    DigitalLogPurchaseResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [order, idempotency_replayed]
+              properties:
+                order:
+                  type: object
+                  required: [id, product_id, product_name, quantity, unit_price, total_cost, currency, status, created_at]
+                  properties:
+                    id: {type: integer}
+                    product_id: {type: integer}
+                    product_name: {type: string}
+                    quantity: {type: integer}
+                    unit_price: {type: string}
+                    total_cost: {type: string}
+                    currency: {type: string, const: NGN}
+                    status: {type: string}
+                    created_at: {type: [string, 'null'], format: date-time}
+                idempotency_replayed: {type: boolean}
+                provider_outcome: {type: string, const: verification_required}
+                delivered_items:
+                  type: array
+                  items:
+                    type: object
+                    required: [details, content]
+                    properties:
+                      details: {type: string}
+                      content: {type: string}
+                      file_name: {type: string}
+                      download_url: {type: string, format: uri}
+    AiToolOrderHistoryResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/TransactionPaginator'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id: {type: integer}
+                          order_number: {type: string}
+                          product_name: {type: string}
+                          quantity: {type: integer}
+                          total_paid: {type: string}
+                          currency: {type: string, const: NGN}
+                          status: {type: string}
+                          created_at: {type: [string, 'null'], format: date-time}
+                          completed_at: {type: [string, 'null'], format: date-time}
+                          delivered_items:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                item_index: {type: integer}
+                                credential: {type: string}
+    AiToolPurchaseResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [order, idempotency_replayed]
+              properties:
+                order:
+                  type: object
+                  required: [id, order_number, product_id, product_name, provider, quantity, unit_price, total_paid, currency, status, created_at, completed_at]
+                  properties:
+                    id: {type: integer}
+                    order_number: {type: string}
+                    product_id: {type: [integer, 'null']}
+                    product_name: {type: string}
+                    provider: {type: string}
+                    quantity: {type: integer}
+                    unit_price: {type: string}
+                    total_paid: {type: string}
+                    currency: {type: string, const: NGN}
+                    status: {type: string}
+                    created_at: {type: [string, 'null'], format: date-time}
+                    completed_at: {type: [string, 'null'], format: date-time}
+                idempotency_replayed: {type: boolean}
+                provider_outcome: {type: string, enum: [processing, verification_required]}
+                delivered_items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      item_index: {type: integer}
+                      credential: {type: string}
     RateLimitEnvelope:
       type: object
       required: [message]
