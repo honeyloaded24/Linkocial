@@ -43,7 +43,7 @@ class PublicApiAiToolController extends Controller
         ];
 
         if (in_array($order->status, [AiToolOrder::STATUS_FAILED, AiToolOrder::STATUS_REFUNDED], true)) {
-            $refundRecorded = \\App\\Models\\Transaction::where('reference', 'REF-AITOOLS-' . $order->id)
+            $refundRecorded = \App\Models\Transaction::where('reference', 'REF-AITOOLS-' . $order->id)
                 ->where('transaction_type', 'ai_tools_refund')
                 ->where('type', 'credit')
                 ->exists();
