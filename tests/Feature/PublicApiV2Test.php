@@ -265,6 +265,38 @@ class PublicApiV2Test extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_api_smm_rejects_services_without_an_active_provider_before_debiting(): void
+    {
+        Queue::fake();
+        $user = $this->apiCustomer();
+
+        $service = Service::create([
+            'name' => 'Unavailable Service',
+            'category' => 'Instagram',
+            'description' => 'No active provider mapping',
+            'selling_price' => 1000,
+            'type' => 'Default',
+            'min' => 10,
+            'max' => 10000,
+            'is_active' => true,
+        ]);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'smm-no-provider-2026',
+        ])->postJson('/api/v2/orders/smm', [
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/example',
+            'quantity' => 1000,
+        ])->assertNotFound()
+            ->assertJsonPath('error.code', 'SERVICE_UNAVAILABLE');
+
+        $this->assertEquals(5000.00, (float) $user->fresh()->balance);
+        $this->assertSame(0, Order::count());
+        $this->assertSame(0, Transaction::count());
+        Queue::assertNothingPushed();
+    }
+
     public function test_smm_provider_5xx_is_preserved_as_ambiguous_not_a_definitive_failure(): void
     {
         Http::fake([
