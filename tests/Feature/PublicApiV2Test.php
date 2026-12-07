@@ -408,7 +408,7 @@ class PublicApiV2Test extends TestCase
     {
         $user = $this->apiCustomer();
         $activationId = 'API-VN-' . uniqid();
-        $controller = \\Mockery::mock(VirtualNumberController::class);
+        $controller = \Mockery::mock(VirtualNumberController::class);
         $controller->shouldReceive('purchase')->once()->andReturnUsing(function (Request $request) use ($user, $activationId) {
             $order = VirtualNumberOrder::create([
                 'user_id' => $user->id,
@@ -460,7 +460,7 @@ class PublicApiV2Test extends TestCase
     {
         $user = $this->apiCustomer();
         $activationId = 'API-VN-' . uniqid();
-        $controller = \\Mockery::mock(VirtualNumberController::class);
+        $controller = \Mockery::mock(VirtualNumberController::class);
         $controller->shouldReceive('purchase')->once()->andReturnUsing(function (Request $request) use ($user, $activationId) {
             $order = VirtualNumberOrder::create([
                 'user_id' => $user->id,
@@ -506,7 +506,7 @@ class PublicApiV2Test extends TestCase
     {
         $user = $this->apiCustomer();
         $activationId = 'API-VN-UNRESOLVED-' . uniqid();
-        $controller = \\Mockery::mock(VirtualNumberController::class);
+        $controller = \Mockery::mock(VirtualNumberController::class);
         $controller->shouldReceive('purchase')->once()->andReturnUsing(function (Request $request) use ($user, $activationId) {
             $order = VirtualNumberOrder::create([
                 'user_id' => $user->id,
