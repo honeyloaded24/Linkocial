@@ -188,6 +188,11 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '502':
+          description: Provider catalogue could not be loaded for this country
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
   /catalog/virtual-numbers/quote:
     get:
       tags: [Catalogues]
@@ -218,8 +223,23 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '404':
+          description: Product is not available for the selected country
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '409':
+          description: Provider reports no stock or a purchase-state conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500':
+          description: Unexpected live quote failure
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
         '503':
-          description: Provider or quote unavailable
+          description: Live availability or price could not be verified
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorEnvelope'}
@@ -331,6 +351,11 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+        '400':
+          description: Purchase rejected before provider fulfilment, such as an unsafe price condition
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
         '402': {$ref: '#/components/responses/InsufficientBalance'}
         '409':
           description: Number unavailable, quote conflict, or idempotency key reused with a different payload
@@ -352,6 +377,16 @@ paths:
                   - {$ref: '#/components/schemas/RateLimitEnvelope'}
         '503':
           description: Provider unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '504':
+          description: Provider outcome timed out and may require verification; check order history before retrying
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '500':
+          description: Purchase could not be finalized or confirmed; check order history before retrying
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorEnvelope'}
