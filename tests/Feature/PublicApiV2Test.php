@@ -1235,7 +1235,7 @@ class PublicApiV2Test extends TestCase
 
         Http::fake([
             'https://pixelsub-production-f248.up.railway.app/api/v1/orders' => function () {
-                throw new \\Illuminate\\Http\\Client\\ConnectionException('Connection timed out.');
+                throw new \Illuminate\Http\Client\ConnectionException('Connection timed out.');
             },
         ]);
 
@@ -1294,7 +1294,7 @@ class PublicApiV2Test extends TestCase
         $this->assertSame('alaric-api-order-321', $order->provider_order_id);
         $this->assertEquals(17000.00, (float) $user->fresh()->balance);
         $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->where('transaction_type', 'ai_tools')->count());
-        Queue::assertPushed(\\App\\Jobs\\PollAiToolOrderStatus::class);
+        Queue::assertPushed(\App\Jobs\PollAiToolOrderStatus::class);
         Http::assertSentCount(1);
     }
 
