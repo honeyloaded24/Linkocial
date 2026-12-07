@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\LogMarketplaceController;
+use App\Models\LogItem;
 use App\Models\LogOrder;
 use App\Models\LogProduct;
 use App\Models\User;
