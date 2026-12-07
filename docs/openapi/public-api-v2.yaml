@@ -42,7 +42,7 @@ paths:
           description: API name, version, documentation and available resources
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/ApiIndexResponse'}
   /account:
     get:
       tags: [Account]
@@ -54,7 +54,7 @@ paths:
           description: Account details
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/AccountResponse'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
   /wallet:
@@ -68,7 +68,7 @@ paths:
           description: Wallet balance in NGN
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/WalletResponse'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
   /wallet/transactions:
@@ -83,7 +83,7 @@ paths:
           description: Paginated wallet ledger rows
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/TransactionHistoryResponse'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
   /catalog/smm:
@@ -99,7 +99,7 @@ paths:
           description: Active services with server-calculated customer rates
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/SmmCatalogueResponse'}
   /catalog/digital-logs:
     get:
       tags: [Catalogues]
@@ -113,7 +113,7 @@ paths:
           description: Categories and active products
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/DigitalLogsCatalogueResponse'}
   /catalog/ai-tools:
     get:
       tags: [Catalogues]
@@ -127,7 +127,7 @@ paths:
           description: Products and current displayed NGN prices
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/AiToolsCatalogueResponse'}
   /catalog/data-plans:
     get:
       tags: [Catalogues]
@@ -141,7 +141,7 @@ paths:
           description: Available data plans; unavailable catalogues may return available=false
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+              schema: {$ref: '#/components/schemas/DataPlansCatalogueResponse'}
   /catalog/virtual-numbers/countries:
     get:
       tags: [Catalogues]
@@ -682,6 +682,227 @@ components:
               additionalProperties: true
             - type: array
               items: {}
+    ApiIndexResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [name, version, currency, documentation, authentication, available_resources, write_operations]
+              properties:
+                name: {type: string, const: Linkocial Public API}
+                version: {type: string, const: '2.0'}
+                currency: {type: string, const: NGN}
+                documentation: {type: string, format: uri}
+                authentication: {type: string}
+                available_resources:
+                  type: array
+                  items: {type: string}
+                write_operations: {type: string}
+    AccountResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [id, username, email, email_verified, currency, created_at]
+              properties:
+                id: {type: integer}
+                username: {type: string}
+                first_name: {type: [string, 'null']}
+                last_name: {type: [string, 'null']}
+                email: {type: string, format: email}
+                email_verified: {type: boolean}
+                currency: {type: string, const: NGN}
+                created_at: {type: [string, 'null'], format: date-time}
+    WalletResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [balance, currency]
+              properties:
+                balance: {type: string, pattern: '^-?[0-9]+\\.[0-9]{2}      type: object
+      required: [message]
+      properties:
+        message: {type: string, example: "Too Many Attempts."}
+    ErrorEnvelope:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            details:
+              type: object
+              additionalProperties: true
+}
+                currency: {type: string, const: NGN}
+    TransactionHistoryResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/TransactionPaginator'
+    TransactionPaginator:
+      type: object
+      required: [current_page, data, per_page, total]
+      properties:
+        current_page: {type: integer}
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/WalletTransaction'}
+        first_page_url: {type: [string, 'null'], format: uri}
+        from: {type: [integer, 'null']}
+        last_page: {type: integer}
+        last_page_url: {type: [string, 'null'], format: uri}
+        next_page_url: {type: [string, 'null'], format: uri}
+        path: {type: string}
+        per_page: {type: integer}
+        prev_page_url: {type: [string, 'null'], format: uri}
+        to: {type: [integer, 'null']}
+        total: {type: integer}
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              url: {type: [string, 'null'], format: uri}
+              label: {type: string}
+              active: {type: boolean}
+    WalletTransaction:
+      type: object
+      required: [id, amount, type, transaction_type, description, reference, created_at]
+      properties:
+        id: {type: integer}
+        amount: {type: string, pattern: '^-?[0-9]+\\.[0-9]{4}      type: object
+      required: [message]
+      properties:
+        message: {type: string, example: "Too Many Attempts."}
+    ErrorEnvelope:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            details:
+              type: object
+              additionalProperties: true
+}
+        type: {type: string}
+        transaction_type: {type: [string, 'null']}
+        description: {type: [string, 'null']}
+        reference: {type: [string, 'null']}
+        created_at: {type: [string, 'null'], format: date-time}
+    SmmCatalogueResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: {$ref: '#/components/schemas/SmmService'}
+    SmmService:
+      type: object
+      required: [id, name, category, description, type, rate, min, max, currency]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        category: {type: string}
+        description: {type: string}
+        type: {type: string}
+        rate: {type: string}
+        min: {type: integer}
+        max: {type: integer}
+        currency: {type: string, const: NGN}
+    DigitalLogsCatalogueResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [categories, products]
+              properties:
+                categories:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id: {type: integer}
+                      name: {type: string}
+                products:
+                  type: array
+                  items: {$ref: '#/components/schemas/DigitalLogProduct'}
+    DigitalLogProduct:
+      type: object
+      required: [id, name, description, category, price, currency, in_stock]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        description: {type: string}
+        category: {type: [string, 'null']}
+        price: {type: string}
+        currency: {type: string, const: NGN}
+        in_stock: {type: boolean}
+    AiToolsCatalogueResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [available, products]
+              properties:
+                available: {type: boolean}
+                products:
+                  type: array
+                  items: {$ref: '#/components/schemas/AiToolProduct'}
+    AiToolProduct:
+      type: object
+      required: [id, slug, name, description, category, in_stock, stock, max_quantity, price, currency, fulfillment]
+      properties:
+        id: {type: integer}
+        slug: {type: [string, 'null']}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        category: {type: [string, 'null']}
+        in_stock: {type: boolean}
+        stock: {type: [integer, 'null']}
+        max_quantity: {type: [integer, 'null']}
+        price: {type: string}
+        currency: {type: string, const: NGN}
+        fulfillment: {type: [string, 'null']}
+    DataPlansCatalogueResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [available, plans]
+              properties:
+                available: {type: boolean}
+                plans:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
     RateLimitEnvelope:
       type: object
       required: [message]
