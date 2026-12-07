@@ -583,9 +583,33 @@ class PublicApiV2Controller extends Controller
             return $this->ok(['data' => [], 'current_page' => 1, 'per_page' => $this->pageSize($request), 'total' => 0]);
         }
 
-        $orders = AiToolOrder::where('user_id', $this->user($request)->id)
-            ->select(['id', 'order_number', 'product_name', 'quantity', 'total_paid_ngn', 'status', 'created_at'])
+        $orders = AiToolOrder::with('items')
+            ->where('user_id', $this->user($request)->id)
+            ->select(['id', 'order_number', 'product_name', 'quantity', 'total_paid_ngn', 'status', 'created_at', 'completed_at'])
             ->latest('id')->paginate($this->pageSize($request));
+
+        $orders->getCollection()->transform(function (AiToolOrder $order) {
+            $summary = [
+                'id' => (int) $order->id,
+                'order_number' => (string) $order->order_number,
+                'product_name' => (string) $order->product_name,
+                'quantity' => (int) $order->quantity,
+                'total_paid' => number_format((float) $order->total_paid_ngn, 2, '.', ''),
+                'currency' => 'NGN',
+                'status' => (string) $order->status,
+                'created_at' => $order->created_at,
+                'completed_at' => $order->completed_at,
+            ];
+
+            if ($order->status === AiToolOrder::STATUS_COMPLETED) {
+                $summary['delivered_items'] = $order->items->map(fn ($item) => [
+                    'item_index' => (int) $item->item_index,
+                    'credential' => (string) $item->code,
+                ])->values();
+            }
+
+            return $summary;
+        });
 
         return $this->ok($orders);
     }
