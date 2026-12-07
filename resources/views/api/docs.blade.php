@@ -82,7 +82,7 @@ Accept: application/json</code></pre>
                     <li><a href="https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2/virtual-numbers.md" target="_blank" rel="noopener">Virtual Numbers</a> <span class="text-muted small">(purchase enabled)</span></li>
                     <li><a href="https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2/vtu.md" target="_blank" rel="noopener">VTU</a> <span class="text-muted small">(purchase enabled)</span></li>
                     <li><a href="https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2/digital-logs.md" target="_blank" rel="noopener">Digital Logs</a> <span class="text-muted small">(purchase enabled)</span></li>
-                    <li><a href="https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2/ai-tools.md" target="_blank" rel="noopener">AI Tools</a> <span class="text-muted small">(planned)</span></li>
+                    <li><a href="https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2/ai-tools.md" target="_blank" rel="noopener">AI Tools</a> <span class="text-muted small">(purchase enabled)</span></li>
                 </ul>
             </div>
         </div>
