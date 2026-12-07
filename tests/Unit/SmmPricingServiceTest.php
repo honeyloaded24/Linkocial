@@ -30,8 +30,8 @@ class SmmPricingServiceTest extends TestCase
         $smmProviderService = $this->createMock(SmmProviderService::class);
         $this->pricingService = new SmmPricingService($this->currencyService, $smmProviderService);
 
-        // Standard test exchange rate: 1 USD = ₦1,550 NGN
-        Setting::set('usd_to_ngn_rate', '1550');
+        // BOOST/SMM uses its isolated exchange rate, not the platform-wide rate.
+        Setting::set('pricing_boost_fix_rate', '1550');
 
         $this->provider = new Provider([
             'id'                 => 999,
@@ -209,12 +209,12 @@ class SmmPricingServiceTest extends TestCase
         $this->provider->percentage_markup = 30.0;
 
         // At rate 1550: $1.00 -> ₦2,015.00
-        Setting::set('usd_to_ngn_rate', '1550');
+        Setting::set('pricing_boost_fix_rate', '1550');
         $calc1 = $this->pricingService->calculateSellingPrice(1.00, $this->provider);
         $this->assertEquals(2015.00, $calc1['selling_price']);
 
         // Update admin rate to 1600: $1.00 -> $1.00 * 1600 * 1.30 = ₦2,080.00
-        Setting::set('usd_to_ngn_rate', '1600');
+        Setting::set('pricing_boost_fix_rate', '1600');
         $calc2 = $this->pricingService->calculateSellingPrice(1.00, $this->provider);
         $this->assertEquals(2080.00, $calc2['selling_price']);
     }
@@ -240,13 +240,18 @@ class SmmPricingServiceTest extends TestCase
     }
 
     /**
-     * Requirement 8: Invalid exchange rates throw an exception.
+     * An invalid BOOST-specific rate falls back to the platform exchange rate.
      */
-    public function test_invalid_exchange_rate_throws_exception(): void
+    public function test_invalid_boost_exchange_rate_falls_back_to_platform_rate(): void
     {
-        Setting::set('usd_to_ngn_rate', '0');
-        $this->expectException(InvalidArgumentException::class);
-        $this->pricingService->convertProviderRateToNgn(1.00, 'USD');
+        Setting::set('pricing_boost_fix_rate', '0');
+        Setting::set('boost_fix_rate', '0');
+        Setting::set('usd_to_ngn_rate', '1550');
+
+        $this->assertEquals(
+            1550.00,
+            $this->pricingService->convertProviderRateToNgn(1.00, 'USD')
+        );
     }
 
     /**
