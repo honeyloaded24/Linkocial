@@ -63,14 +63,17 @@ A new request returns HTTP 202 with `data.order`, containing `id`, `phone_number
 
 ## Purchase error codes
 
-| HTTP | Error code | Meaning |
+| HTTP | Error code / response | Meaning |
 |---|---|---|
+| 400 | `VIRTUAL_NUMBER_PURCHASE_FAILED` | Purchase rejected before provider fulfilment, for example when a safe customer price cannot be offered; the API reports the workflow's customer-facing message |
 | 402 | `INSUFFICIENT_BALANCE` | Wallet balance is insufficient |
 | 409 | `NUMBER_UNAVAILABLE_OR_CONFLICT` | Stock is unavailable, the live quote changed, or provider/order state conflicts |
 | 422 | `IDEMPOTENCY_KEY_REQUIRED` | Missing or invalid idempotency key |
 | 422 | `VALIDATION_ERROR` | Invalid purchase input |
-| 429 | `PURCHASE_IN_PROGRESS` | Another purchase is already processing for the user |
+| 429 | `PURCHASE_IN_PROGRESS` or rate-limit response | Another purchase is already processing, or the API's 300-requests-per-minute limit was reached; rate-limit responses use Laravel's `message` envelope |
+| 500 | `VIRTUAL_NUMBER_PURCHASE_FAILED` | The purchase could not be finalized or confirmed; check order history before retrying |
 | 503 | `PROVIDER_UNAVAILABLE` | Live availability/provider service could not be confirmed |
+| 504 | `PROVIDER_OUTCOME_UNRESOLVED` | Provider request timed out; check order history and do not retry with a new idempotency key |
 
 ## Remaining work
 
