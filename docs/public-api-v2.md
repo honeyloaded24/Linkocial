@@ -64,6 +64,15 @@ This release enables authenticated SMM purchases in addition to account, wallet,
 
 Do not treat a catalogue entry as a guarantee of live provider stock. The SMM purchase endpoint uses Linkocial's server-side pricing, wallet debit and ledger, and existing asynchronous provider router/refund job. Other write endpoints will only be enabled after they preserve the same protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
 
+### Planned integration specifications (not enabled)
+
+These documents prepare the next product integrations. They describe design requirements only; proposed write routes and schemas are not live API contracts. Do not call them until the corresponding endpoint is implemented, tested and listed as enabled.
+
+- [Virtual Numbers](public-api-v2/virtual-numbers.md)
+- [VTU](public-api-v2/vtu.md)
+- [Digital Logs](public-api-v2/digital-logs.md)
+- [AI Tools](public-api-v2/ai-tools.md)
+
 eSIM, gift cards, brand promotion and residential proxies are not represented as purchasable API products until their production integrations are available.
 
 ## Place an SMM order
