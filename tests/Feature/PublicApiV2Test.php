@@ -37,7 +37,7 @@ class PublicApiV2Test extends TestCase
 
     public function test_api_rate_limit_bucket_uses_bearer_token_not_caller_controlled_key(): void
     {
-        $limiter = app(\\Illuminate\\Cache\\RateLimiter::class)->limiter('api');
+        $limiter = app(\Illuminate\Cache\RateLimiter::class)->limiter('api');
         $this->assertNotNull($limiter);
 
         $firstRequest = Request::create('/api/v2/account?key=caller-value-one', 'GET');
