@@ -6,6 +6,9 @@ info:
     OpenAPI contract for the authenticated Linkocial Public API v2.
     Base URL: https://linkocial.com/api/v2
 
+    Requests are limited to 300 per minute per Bearer API key. Requests without
+    a Bearer token are bucketed by client IP. A 429 response indicates the limit
+    has been reached; clients should back off before retrying.
     All monetary values are NGN unless explicitly stated otherwise.
     Purchase requests must use an Idempotency-Key and the same key must only
     be reused for an identical intended purchase. Provider outcomes that are
