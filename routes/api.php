@@ -55,6 +55,7 @@ Route::prefix('v2')->middleware(['throttle:api', \App\Http\Middleware\Authentica
     Route::get('/catalog/virtual-numbers/products', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'virtualNumberProducts']);
     Route::get('/catalog/virtual-numbers/quote', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'virtualNumberQuote']);
     Route::post('/orders/virtual-numbers', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'createVirtualNumberOrder']);
+    Route::post('/orders/vtu', [\App\Http\Controllers\Api\PublicApiVtuController::class, 'purchase']);
     Route::post('/orders/smm', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'createSmmOrder']);
     Route::get('/orders/smm', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'smmOrders']);
     Route::get('/orders/virtual-numbers', [\App\Http\Controllers\Api\PublicApiV2Controller::class, 'virtualNumberOrders']);
