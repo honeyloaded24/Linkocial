@@ -69,7 +69,7 @@ class PublicApiDigitalLogController extends Controller
             }
 
             $path = trim((string) ($item['file_path'] ?? ''));
-            if ($path !== '' && !str_contains($path, '..') && !str_contains($path, "\")) {
+            if ($path !== '' && !str_contains($path, '..') && !str_contains($path, chr(92))) {
                 if (preg_match('#^https://#i', $path) && filter_var($path, FILTER_VALIDATE_URL)) {
                     $result['download_url'] = $path;
                 } elseif (preg_match('#^(?:storage|uploads|images)/[a-zA-Z0-9_./-]+$#', ltrim($path, '/'))) {
