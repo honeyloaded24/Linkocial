@@ -124,7 +124,7 @@ class PublicApiVtuController extends Controller
             ],
             'cable' => [
                 'cablename' => ['required', 'string', 'max:100'],
-                'cableplan' => ['required', 'string', 'max:100'],
+                'cableplan' => ['required', 'integer', 'min:1'],
                 'smart_card_number' => ['required', 'string', 'min:6', 'max:40'],
             ],
             default => [],
