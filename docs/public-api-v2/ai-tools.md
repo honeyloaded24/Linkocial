@@ -56,7 +56,7 @@ curl --request POST \\
 
 ## Successful response
 
-A newly submitted purchase returns HTTP 202. The response contains the Linkocial order summary. When credentials are delivered immediately, `data.delivered_items` contains them:
+A newly submitted purchase returns HTTP 202. The response contains the Linkocial order summary. When credentials are delivered immediately, `data.delivered_items` contains them. If fulfilment is asynchronous, poll `GET /orders/ai-tools`; the completed order then includes its delivered credentials:
 
 ```json
 {
@@ -105,9 +105,9 @@ The sample order and credential are illustrative. A purchase that remains in pro
 3. The server calculates NGN retail pricing from the product's USDT cost, quantity tiers, exchange rate and configured AI Tools markup.
 4. The existing atomic wallet debit and `ai_tools` debit ledger entry are used.
 5. A confirmed provider success stores the delivered credentials using the existing encrypted-at-rest order-item model. Credentials are returned only for completed orders owned by the authenticated API account.
-6. An explicit provider rejection uses the existing AI Tools refund path and records the `ai_tools_refund` ledger credit. The API does not issue a second refund.
+6. An explicit rejection during initial provider submission uses the existing AI Tools refund path and records the `ai_tools_refund` ledger credit. The API does not issue a second refund.
 7. Provider timeouts and ambiguous transport outcomes are not treated as confirmed failures. The existing flow marks the order `under_review`, retains the debit and requires reconciliation. Do not retry with a new key or assume that a refund has occurred.
-8. Orders that require asynchronous fulfilment continue through the existing polling job. Check `GET /orders/ai-tools` for status updates. Detailed results remain scoped to the authenticated account.
+8. Orders that require asynchronous fulfilment continue through the existing polling job. Check `GET /orders/ai-tools` for status updates and delivered credentials. A later provider `FAILED` status is marked failed for investigation and is not automatically refunded by the polling job; the API reports `ORDER_FAILED_REVIEW_REQUIRED`. A provider-confirmed `REFUNDED` status is reconciled through the existing refund method. All order and delivery data remains scoped to the authenticated account.
 
 ## Error codes
 
@@ -121,8 +121,10 @@ The sample order and credential are illustrative. A purchase that remains in pro
 | 422 | `IDEMPOTENCY_KEY_REQUIRED` | Missing or invalid idempotency key |
 | 422 | `QUANTITY_OUT_OF_RANGE` | Quantity exceeds the product's configured maximum |
 | 422 | `VALIDATION_ERROR` | Invalid product ID or quantity |
-| 422 | `PROVIDER_REJECTED` | Provider explicitly rejected the purchase; existing refund workflow is reflected in the order |
-| 202 | `PURCHASE_OUTCOME_UNRESOLVED` | Provider outcome could not be confirmed; check order history and keep the same idempotency key |
+| 422 | `PROVIDER_REJECTED` | Provider explicitly rejected the initial purchase and the existing refund ledger entry is recorded |
+| 422 | `ORDER_FAILED_REVIEW_REQUIRED` | A later provider status marked the order failed; no automatic refund was issued |
+| 422 | `PROVIDER_REFUNDED` | Provider confirmed a refund and the existing refund workflow reconciled it |
+| 500 | `PURCHASE_OUTCOME_UNRESOLVED` | Local purchase outcome could not be confirmed; check order history and retry only with the same idempotency key |
 
 ## Sensitive delivery data
 
