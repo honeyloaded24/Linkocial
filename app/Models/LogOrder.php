@@ -9,7 +9,8 @@ class LogOrder extends Model
     protected $fillable = [
         'user_id', 'log_product_id', 'api_product_key', 'product_name',
         'quantity', 'unit_cost', 'total_cost', 'amount_usd', 'external_order_id', 
-        'status', 'delivered_items', 'provider_order_id', 'provider_charge'
+        'status', 'delivered_items', 'provider_order_id', 'provider_charge',
+        'api_idempotency_key', 'api_request_hash'
     ];
 
     public function user()
