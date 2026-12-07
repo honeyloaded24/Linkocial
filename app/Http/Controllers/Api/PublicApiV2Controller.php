@@ -195,7 +195,7 @@ class PublicApiV2Controller extends Controller
                 'in_stock' => (bool) $product->in_stock,
                 'stock' => $product->stock,
                 'max_quantity' => $product->max_quantity,
-                'price' => number_format((float) $product->getSellingPriceNgn(1), 2, '.', ''),
+                'price' => number_format((float) ($product->getSellingPriceNgn(1)['selling_price'] ?? 0), 2, '.', ''),
                 'currency' => 'NGN',
                 'fulfillment' => $product->fulfillment,
             ]);
