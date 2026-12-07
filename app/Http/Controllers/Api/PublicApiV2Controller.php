@@ -205,13 +205,13 @@ class PublicApiV2Controller extends Controller
 
     public function dataPlans(): JsonResponse
     {
-        $path = base_path('config/vtu_data_plans.json');
-        if (!is_file($path)) {
+        try {
+            $plans = \\App\\Services\\VtuDataService::getPlansWithCustomerPrices();
+        } catch (\\Throwable $exception) {
             return $this->ok(['available' => false, 'plans' => []]);
         }
 
-        $plans = json_decode((string) file_get_contents($path), true);
-        return $this->ok(['available' => is_array($plans), 'plans' => is_array($plans) ? $plans : []]);
+        return $this->ok(['available' => $plans !== [], 'plans' => $plans]);
     }
 
     public function createSmmOrder(Request $request): JsonResponse
