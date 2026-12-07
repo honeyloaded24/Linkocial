@@ -16,6 +16,12 @@ use App\Models\VtuOrder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Validator;
+use App\Jobs\ProcessSmmOrder;
+use App\Models\User;
+use App\Services\SmmPricingService;
 
 class PublicApiV2Controller extends Controller
 {
@@ -28,6 +34,41 @@ class PublicApiV2Controller extends Controller
     {
         return response()->json(['success' => true, 'data' => $data], $status)
             ->header('Cache-Control', 'no-store');
+    }
+
+    private function error(string $code, string $message, int $status, array $details = []): JsonResponse
+    {
+        $payload = ['success' => false, 'error' => ['code' => $code, 'message' => $message]];
+        if ($details !== []) {
+            $payload['error']['details'] = $details;
+        }
+        return response()->json($payload, $status)->header('Cache-Control', 'no-store');
+    }
+
+    private function smmOrderMatches(Order $order, int $serviceId, string $link, int $quantity): bool
+    {
+        return (int) $order->service_id === $serviceId
+            && (string) $order->link === $link
+            && (int) $order->quantity === $quantity;
+    }
+
+    private function smmOrderResponse(Order $order, bool $replayed): JsonResponse
+    {
+        $order->loadMissing('service');
+        return $this->ok([
+            'order' => [
+                'id' => (int) $order->id,
+                'service_id' => (int) $order->service_id,
+                'service_name' => (string) ($order->service?->name ?? ''),
+                'link' => (string) $order->link,
+                'quantity' => (int) $order->quantity,
+                'charge' => number_format((float) $order->charge, 2, '.', ''),
+                'currency' => 'NGN',
+                'status' => (string) $order->status,
+                'created_at' => $order->created_at,
+            ],
+            'idempotency_replayed' => $replayed,
+        ], $replayed ? 200 : 202);
     }
 
     private function pageSize(Request $request): int
@@ -101,7 +142,7 @@ class PublicApiV2Controller extends Controller
 
     public function smmServices(): JsonResponse
     {
-        $services = Service::where('is_active', true)->orderBy('id')->get()
+        $services = Service::withActiveProvider()->orderBy('id')->get()
             ->map(fn ($service) => [
                 'id' => (int) $service->id,
                 'name' => (string) $service->name,
@@ -169,6 +210,134 @@ class PublicApiV2Controller extends Controller
 
         $plans = json_decode((string) file_get_contents($path), true);
         return $this->ok(['available' => is_array($plans), 'plans' => is_array($plans) ? $plans : []]);
+    }
+
+    public function createSmmOrder(Request $request): JsonResponse
+    {
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key', ''));
+
+        if (!preg_match('/^[A-Za-z0-9._:-]{8,128}$/D', $idempotencyKey)) {
+            return $this->error('IDEMPOTENCY_KEY_REQUIRED', 'Send a unique Idempotency-Key header containing 8 to 128 letters, numbers, dots, underscores, colons or hyphens.', 422);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'service_id' => ['required', 'integer', 'min:1'],
+            'link' => ['required', 'url', 'max:2048'],
+            'quantity' => ['required', 'integer', 'min:1'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('VALIDATION_ERROR', 'The supplied order details are invalid.', 422, [
+                'fields' => $validator->errors(),
+            ]);
+        }
+
+        $serviceId = (int) $request->input('service_id');
+        $link = (string) $request->input('link');
+        $quantity = (int) $request->input('quantity');
+        $user = $this->user($request);
+
+        $existing = Order::where('user_id', $user->id)
+            ->where('api_idempotency_key', $idempotencyKey)
+            ->first();
+
+        if ($existing) {
+            if (!$this->smmOrderMatches($existing, $serviceId, $link, $quantity)) {
+                return $this->error('IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was already used with different order details.', 409);
+            }
+            return $this->smmOrderResponse($existing, true);
+        }
+
+        $service = Service::withActiveProvider()->whereKey($serviceId)->first();
+        if (!$service) {
+            return $this->error('SERVICE_UNAVAILABLE', 'The requested SMM service is unavailable for new orders.', 404);
+        }
+
+        $minimum = max(1, (int) $service->min);
+        $maximum = (int) $service->max;
+        if ($quantity < $minimum || $quantity > $maximum) {
+            return $this->error('QUANTITY_OUT_OF_RANGE', "Quantity must be between {$minimum} and {$maximum} for this service.", 422, [
+                'min' => $minimum,
+                'max' => $maximum,
+            ]);
+        }
+
+        $chargeCalculation = app(SmmPricingService::class)->calculateCustomerCharge($service, $quantity, $user);
+        $charge = round((float) $chargeCalculation['final_charge'], 2);
+        if (!is_finite($charge) || $charge <= 0) {
+            return $this->error('INVALID_SERVICE_PRICE', 'This service cannot currently be purchased.', 422);
+        }
+
+        try {
+            $result = DB::transaction(function () use ($user, $service, $serviceId, $link, $quantity, $charge, $chargeCalculation, $idempotencyKey) {
+                $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+                $existingOrder = Order::where('user_id', $lockedUser->id)
+                    ->where('api_idempotency_key', $idempotencyKey)
+                    ->first();
+
+                if ($existingOrder) {
+                    return ['order' => $existingOrder, 'replayed' => true];
+                }
+
+                if (!$lockedUser->deductBalance($charge)) {
+                    return ['insufficient_balance' => true];
+                }
+
+                $order = Order::create([
+                    'user_id' => $lockedUser->id,
+                    'service_id' => $serviceId,
+                    'link' => $link,
+                    'quantity' => $quantity,
+                    'charge' => $charge,
+                    'status' => 'pending',
+                    'api_idempotency_key' => $idempotencyKey,
+                ]);
+
+                Transaction::add(
+                    $lockedUser->id,
+                    $charge,
+                    'debit',
+                    'order',
+                    "Order placement for {$service->name}" . ($chargeCalculation['discount_percent'] > 0
+                        ? " ({$chargeCalculation['discount_percent']}% Tier Discount applied)"
+                        : '')
+                );
+
+                return ['order' => $order->fresh(), 'replayed' => false];
+            }, 3);
+        } catch (QueryException $exception) {
+            $existing = Order::where('user_id', $user->id)
+                ->where('api_idempotency_key', $idempotencyKey)
+                ->first();
+
+            if (!$existing) {
+                throw $exception;
+            }
+            if (!$this->smmOrderMatches($existing, $serviceId, $link, $quantity)) {
+                return $this->error('IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was already used with different order details.', 409);
+            }
+            return $this->smmOrderResponse($existing, true);
+        }
+
+        if (!empty($result['insufficient_balance'])) {
+            return $this->error('INSUFFICIENT_BALANCE', 'Your wallet balance is insufficient for this order.', 402, [
+                'required' => number_format($charge, 2, '.', ''),
+                'currency' => 'NGN',
+            ]);
+        }
+
+        $order = $result['order'];
+        $replayed = (bool) ($result['replayed'] ?? false);
+        if (!$this->smmOrderMatches($order, $serviceId, $link, $quantity)) {
+            return $this->error('IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was already used with different order details.', 409);
+        }
+
+        if (!$replayed) {
+            ProcessSmmOrder::dispatch($order, $service);
+        }
+
+        return $this->smmOrderResponse($order, $replayed);
     }
 
     public function smmOrders(Request $request): JsonResponse

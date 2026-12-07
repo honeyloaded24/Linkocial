@@ -52,6 +52,9 @@ class SmmProviderService
 
             return null;
 
+        } catch (\App\Exceptions\ProviderTimeoutException $e) {
+            // Preserve ambiguous outcomes so the router will not fail over or refund.
+            throw $e;
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             // Provider may have accepted the order before the connection timed out.
             Log::warning("SMM API purchase outcome is ambiguous ({$provider->name}): " . $e->getMessage());

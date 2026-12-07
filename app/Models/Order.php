@@ -23,6 +23,7 @@ class Order extends Model
         'status',
         'is_refunded',
         'error_log',
+        'api_idempotency_key',
     ];
 
     protected $casts = [
