@@ -726,25 +726,7 @@ components:
               type: object
               required: [balance, currency]
               properties:
-                balance: {type: string, pattern: '^-?[0-9]+\\.[0-9]{2}      type: object
-      required: [message]
-      properties:
-        message: {type: string, example: "Too Many Attempts."}
-    ErrorEnvelope:
-      type: object
-      required: [success, error]
-      properties:
-        success: {type: boolean, const: false}
-        error:
-          type: object
-          required: [code, message]
-          properties:
-            code: {type: string}
-            message: {type: string}
-            details:
-              type: object
-              additionalProperties: true
-}
+                balance: {type: string, pattern: '^-?[0-9]+\.[0-9]{2}$'}
                 currency: {type: string, const: NGN}
     TransactionHistoryResponse:
       allOf:
@@ -784,25 +766,7 @@ components:
       required: [id, amount, type, transaction_type, description, reference, created_at]
       properties:
         id: {type: integer}
-        amount: {type: string, pattern: '^-?[0-9]+\\.[0-9]{4}      type: object
-      required: [message]
-      properties:
-        message: {type: string, example: "Too Many Attempts."}
-    ErrorEnvelope:
-      type: object
-      required: [success, error]
-      properties:
-        success: {type: boolean, const: false}
-        error:
-          type: object
-          required: [code, message]
-          properties:
-            code: {type: string}
-            message: {type: string}
-            details:
-              type: object
-              additionalProperties: true
-}
+        amount: {type: string, pattern: '^-?[0-9]+\.[0-9]{4}$'}
         type: {type: string}
         transaction_type: {type: [string, 'null']}
         description: {type: [string, 'null']}
