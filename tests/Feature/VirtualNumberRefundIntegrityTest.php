@@ -477,7 +477,7 @@ class VirtualNumberRefundIntegrityTest extends TestCase
 
         $this->actingAs($customer)
             ->post('/api/virtual-numbers/purchase', ['country' => 'NG', 'product' => 'test-service', 'server' => 'server1'])
-            ->assertStatus(400)
+            ->assertStatus(409)
             ->assertJsonPath('error', 'Test Service is currently out of stock for this country on Server 1. Please try Server 2 or select another country.');
 
         $this->assertSame(1000.0, (float) $customer->fresh()->balance);
