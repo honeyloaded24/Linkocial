@@ -1,21 +1,21 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api;
+namespace App\Http\Controllers\Api;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\AiToolOrder;
-use App\\Models\\AiToolProduct;
-use App\\Models\\LogCategory;
-use App\\Models\\LogOrder;
-use App\\Models\\LogProduct;
-use App\\Models\\Order;
-use App\\Models\\Service;
-use App\\Models\\Transaction;
-use App\\Models\\VirtualNumberOrder;
-use App\\Models\\VtuOrder;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Schema;
+use App\Http\Controllers\Controller;
+use App\Models\AiToolOrder;
+use App\Models\AiToolProduct;
+use App\Models\LogCategory;
+use App\Models\LogOrder;
+use App\Models\LogProduct;
+use App\Models\Order;
+use App\Models\Service;
+use App\Models\Transaction;
+use App\Models\VirtualNumberOrder;
+use App\Models\VtuOrder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class PublicApiV2Controller extends Controller
 {
@@ -41,7 +41,7 @@ class PublicApiV2Controller extends Controller
             'name' => 'Linkocial Public API',
             'version' => '2.0',
             'currency' => 'NGN',
-            'documentation' => url('/api/docs/v2'),
+            'documentation' => 'https://github.com/honeyloaded24/Linkocial/blob/main/docs/public-api-v2.md',
             'authentication' => 'Bearer API key',
             'available_resources' => [
                 'account', 'wallet', 'wallet.transactions',
