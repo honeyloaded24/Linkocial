@@ -49,6 +49,7 @@ All monetary amounts are NGN unless a field explicitly says otherwise. Paginated
 | GET | `/catalog/digital-logs` | Digital log categories and active products |
 | GET | `/catalog/ai-tools` | AI tool products and current displayed NGN prices |
 | GET | `/catalog/data-plans` | Published VTU data-plan catalogue |
+| POST | `/orders/smm` | Place an SMM order (idempotency key required) |
 | GET | `/orders/smm` | The authenticated user's SMM orders |
 | GET | `/orders/virtual-numbers` | The authenticated user's virtual-number orders |
 | GET | `/orders/vtu` | The authenticated user's VTU orders |
@@ -59,11 +60,52 @@ Every order-history endpoint is scoped to the API key owner. Pagination metadata
 
 ## Product coverage and write operations
 
-This release provides authenticated account, wallet, transaction, catalogue and order-history reads for the products listed above. **Purchase and account-changing operations are not enabled yet.** This includes SMM purchases, virtual-number purchases/cancellations/resends, VTU purchases, digital-log purchases and AI-tool purchases.
+This release enables authenticated SMM purchases in addition to account, wallet, transaction, catalogue and order-history reads. Virtual-number purchases/cancellations/resends, VTU purchases, digital-log purchases and AI-tool purchases are not enabled yet.
 
-Do not treat a catalogue entry as a guarantee of live provider stock. Write endpoints will only be enabled after they reuse the existing Linkocial purchase services and preserve server-side pricing, wallet debit and ledger integrity, idempotency, provider outcome verification, and refund/concurrency protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
+Do not treat a catalogue entry as a guarantee of live provider stock. The SMM purchase endpoint uses Linkocial's server-side pricing, wallet debit and ledger, and existing asynchronous provider router/refund job. Other write endpoints will only be enabled after they preserve the same protections. Until an operation is documented here as enabled, use the authenticated Linkocial dashboard.
 
 eSIM, gift cards, brand promotion and residential proxies are not represented as purchasable API products until their production integrations are available.
+
+## Place an SMM order
+
+Send the service ID, destination link and quantity. The service must be active and have an active provider mapping. Quantity must satisfy the service's minimum and maximum.
+
+The Idempotency-Key header is required. Use a new unique key for each intended purchase and reuse the same key only when retrying that exact request after a timeout or uncertain network result. Reusing a key with different order details returns HTTP 409. A replay returns the original order and does not debit the wallet or dispatch another provider submission.
+
+```http
+POST /api/v2/orders/smm
+Authorization: Bearer YOUR_LINKOCIAL_API_KEY
+Idempotency-Key: your-unique-order-key-001
+Accept: application/json
+Content-Type: application/json
+```
+
+```json
+{ "service_id": 123, "link": "https://instagram.com/example", "quantity": 1000 }
+```
+
+A successful new request returns HTTP 202 Accepted with the Linkocial order ID, charge in NGN and initial pending status. Provider processing happens asynchronously. Check GET /orders/smm for later status updates.
+
+```bash
+curl --request POST \
+  --url https://linkocial.com/api/v2/orders/smm \
+  --header 'Authorization: Bearer YOUR_LINKOCIAL_API_KEY' \
+  --header 'Idempotency-Key: your-unique-order-key-001' \
+  --header 'Accept: application/json' \
+  --header 'Content-Type: application/json' \
+  --data '{"service_id":123,"link":"https://instagram.com/example","quantity":1000}'
+```
+
+### SMM purchase errors
+
+| HTTP | Error code | Meaning |
+|---|---|---|
+| 402 | INSUFFICIENT_BALANCE | Wallet balance is below the calculated charge; no order or ledger entry is created |
+| 404 | SERVICE_UNAVAILABLE | Service is inactive or has no active provider mapping |
+| 409 | IDEMPOTENCY_KEY_REUSED | The key was already used for different order details |
+| 422 | IDEMPOTENCY_KEY_REQUIRED | Missing or invalid Idempotency-Key header |
+| 422 | QUANTITY_OUT_OF_RANGE | Quantity is outside the service limits |
+| 422 | VALIDATION_ERROR | Required order fields are invalid |
 
 ## Example
 

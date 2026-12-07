@@ -47,6 +47,7 @@ Accept: application/json</code></pre>
                                 ['GET', '/catalog/digital-logs', 'Digital logs catalogue'],
                                 ['GET', '/catalog/ai-tools', 'AI tools catalogue'],
                                 ['GET', '/catalog/data-plans', 'VTU data plans'],
+                                ['POST', '/orders/smm', 'Place an SMM order (Idempotency-Key required)'],
                                 ['GET', '/orders/smm', 'SMM order history'],
                                 ['GET', '/orders/virtual-numbers', 'Virtual-number order history'],
                                 ['GET', '/orders/vtu', 'VTU order history'],
@@ -68,7 +69,7 @@ Accept: application/json</code></pre>
             <div class="premium-card p-4 border-0 shadow-sm">
                 <h4 class="fw-bold mb-2">Purchase operations</h4>
                 <span class="badge bg-warning text-dark mb-3">Not enabled yet</span>
-                <p class="text-muted mb-0">Purchase, cancellation, resend, top-up and other account-changing operations are not enabled in this release. They will be added only when they can safely reuse Linkocial's existing wallet, ledger, provider-verification and refund protections. eSIM, gift cards, brand promotion and residential proxies are not exposed as purchasable API products until their production integrations are ready.</p>
+                <p class="text-muted mb-0">SMM purchases are enabled through POST /api/v2/orders/smm. Each request requires an Idempotency-Key header. Virtual-number, VTU, digital-log and AI-tool purchases, plus cancellation, resend and top-up operations, are not enabled yet. eSIM, gift cards, brand promotion and residential proxies are not exposed as purchasable API products until their production integrations are ready.</p>
             </div>
         </div>
 

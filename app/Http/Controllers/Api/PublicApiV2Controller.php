@@ -87,10 +87,10 @@ class PublicApiV2Controller extends Controller
             'available_resources' => [
                 'account', 'wallet', 'wallet.transactions',
                 'catalog.smm', 'catalog.data-plans', 'catalog.digital-logs', 'catalog.ai-tools',
-                'orders.smm', 'orders.virtual-numbers', 'orders.vtu',
+                'smm.purchase', 'orders.smm', 'orders.virtual-numbers', 'orders.vtu',
                 'orders.digital-logs', 'orders.ai-tools',
             ],
-            'write_operations' => 'Purchase and account-changing operations are being enabled in controlled product-specific releases. Use the existing Linkocial dashboard until an endpoint is documented as enabled.',
+            'write_operations' => 'SMM purchase is enabled. Other product purchase and account-changing operations remain unavailable until documented here.',
         ]);
     }
 

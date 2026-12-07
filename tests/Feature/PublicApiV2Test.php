@@ -3,6 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\Provider;
+use App\Models\ProviderServiceMapping;
+use App\Models\Service;
+use App\Models\Order;
+use App\Models\Transaction;
+use App\Jobs\ProcessSmmOrder;
+use App\Services\SmmProviderService;
+use App\Exceptions\ProviderTimeoutException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -68,6 +78,212 @@ class PublicApiV2Test extends TestCase
             ->getJson('/api/v2/account')
             ->assertForbidden()
             ->assertJsonPath('error.code', 'ACCOUNT_INACTIVE');
+    }
+
+    private function apiCustomer(float $balance = 5000): User
+    {
+        $user = User::factory()->create();
+        $user->balance = $balance;
+        $user->is_active = true;
+        $user->email_verified_at = now();
+        $user->api_key = 'api-smm-customer-key';
+        $user->save();
+
+        return $user;
+    }
+
+    private function activeSmmService(): Service
+    {
+        $provider = Provider::create([
+            'name' => 'Test SMM Provider',
+            'api_url' => 'https://provider.example/api',
+            'api_key' => 'test-provider-key',
+            'is_active' => true,
+            'currency' => 'NGN',
+            'pricing_mode' => 'percentage',
+            'percentage_markup' => 0,
+            'fixed_markup_per_k' => 0,
+        ]);
+
+        $service = Service::create([
+            'name' => 'Instagram Followers',
+            'category' => 'Instagram',
+            'description' => 'Test service',
+            'selling_price' => 1000,
+            'type' => 'Default',
+            'min' => 10,
+            'max' => 10000,
+            'is_active' => true,
+        ]);
+
+        ProviderServiceMapping::create([
+            'service_id' => $service->id,
+            'provider_id' => $provider->id,
+            'provider_service_id' => 'provider-service-1',
+            'original_price' => 500,
+            'priority' => 1,
+            'is_active' => true,
+        ]);
+
+        return $service;
+    }
+
+    public function test_api_smm_purchase_debits_wallet_records_ledger_and_queues_existing_provider_job(): void
+    {
+        Queue::fake();
+        $user = $this->apiCustomer();
+        $service = $this->activeSmmService();
+
+        $response = $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'smm-order-20261207-001',
+        ])->postJson('/api/v2/orders/smm', [
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/example',
+            'quantity' => 1000,
+        ]);
+
+        $response->assertStatus(202)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.order.service_id', $service->id)
+            ->assertJsonPath('data.order.quantity', 1000)
+            ->assertJsonPath('data.order.charge', '1000.00')
+            ->assertJsonPath('data.order.status', 'pending')
+            ->assertJsonPath('data.idempotency_replayed', false);
+
+        $this->assertEquals(4000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Order::where('user_id', $user->id)->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertSame(0, Transaction::where('user_id', $user->id)->where('type', 'credit')->count());
+        $this->assertCount(1, Queue::pushed(ProcessSmmOrder::class));
+    }
+
+    public function test_api_smm_idempotency_replay_does_not_debit_or_dispatch_twice(): void
+    {
+        Queue::fake();
+        $user = $this->apiCustomer();
+        $service = $this->activeSmmService();
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'smm-idempotency-20261207',
+        ];
+        $payload = [
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/example',
+            'quantity' => 1000,
+        ];
+
+        $first = $this->withHeaders($headers)->postJson('/api/v2/orders/smm', $payload);
+        $first->assertStatus(202);
+        $orderId = $first->json('data.order.id');
+
+        $second = $this->withHeaders($headers)->postJson('/api/v2/orders/smm', $payload);
+        $second->assertOk()
+            ->assertJsonPath('data.order.id', $orderId)
+            ->assertJsonPath('data.idempotency_replayed', true);
+
+        $this->assertEquals(4000.00, (float) $user->fresh()->balance);
+        $this->assertSame(1, Order::where('user_id', $user->id)->count());
+        $this->assertSame(1, Transaction::where('user_id', $user->id)->where('type', 'debit')->count());
+        $this->assertCount(1, Queue::pushed(ProcessSmmOrder::class));
+    }
+
+    public function test_api_smm_rejects_reusing_idempotency_key_with_different_payload(): void
+    {
+        Queue::fake();
+        $this->apiCustomer();
+        $service = $this->activeSmmService();
+        $headers = [
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'smm-key-payload-check',
+        ];
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/smm', [
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/example',
+            'quantity' => 1000,
+        ])->assertStatus(202);
+
+        $this->withHeaders($headers)->postJson('/api/v2/orders/smm', [
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/another',
+            'quantity' => 1000,
+        ])->assertStatus(409)
+            ->assertJsonPath('error.code', 'IDEMPOTENCY_KEY_REUSED');
+
+        $this->assertSame(1, Order::count());
+    }
+
+    public function test_api_smm_insufficient_balance_creates_no_order_or_ledger_entry(): void
+    {
+        Queue::fake();
+        $user = $this->apiCustomer(500);
+        $service = $this->activeSmmService();
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'smm-insufficient-20261207',
+        ])->postJson('/api/v2/orders/smm', [
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/example',
+            'quantity' => 1000,
+        ])->assertStatus(402)
+            ->assertJsonPath('error.code', 'INSUFFICIENT_BALANCE');
+
+        $this->assertEquals(500.00, (float) $user->fresh()->balance);
+        $this->assertSame(0, Order::count());
+        $this->assertSame(0, Transaction::count());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_api_smm_requires_a_valid_idempotency_key_and_respects_service_quantity_limits(): void
+    {
+        Queue::fake();
+        $this->apiCustomer();
+        $service = $this->activeSmmService();
+
+        $this->withHeader('Authorization', 'Bearer api-smm-customer-key')
+            ->postJson('/api/v2/orders/smm', [
+                'service_id' => $service->id,
+                'link' => 'https://instagram.com/example',
+                'quantity' => 1000,
+            ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'IDEMPOTENCY_KEY_REQUIRED');
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer api-smm-customer-key',
+            'Idempotency-Key' => 'smm-out-of-range-2026',
+        ])->postJson('/api/v2/orders/smm', [
+            'service_id' => $service->id,
+            'link' => 'https://instagram.com/example',
+            'quantity' => 5,
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'QUANTITY_OUT_OF_RANGE');
+
+        $this->assertSame(0, Order::count());
+        $this->assertSame(0, Transaction::count());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_smm_provider_5xx_is_preserved_as_ambiguous_not_a_definitive_failure(): void
+    {
+        Http::fake([
+            'provider.example/api' => Http::response(['error' => 'gateway timeout'], 500),
+        ]);
+
+        $provider = new Provider([
+            'name' => 'Test SMM Provider',
+            'api_url' => 'https://provider.example/api',
+            'api_key' => 'test-provider-key',
+            'is_active' => true,
+        ]);
+
+        try {
+            app(SmmProviderService::class)->placeOrder($provider, 'service-1', 'https://instagram.com/example', 100);
+            $this->fail('Expected an ambiguous provider outcome exception.');
+        } catch (ProviderTimeoutException $exception) {
+            $this->assertSame('SMM provider purchase outcome could not be confirmed.', $exception->getMessage());
+        }
     }
 
     public function test_legacy_reseller_routes_are_retired_but_public_stats_remains(): void
