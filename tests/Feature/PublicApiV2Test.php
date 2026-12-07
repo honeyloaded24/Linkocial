@@ -712,7 +712,7 @@ class PublicApiV2Test extends TestCase
     public function test_vtu_api_airtime_uses_existing_wallet_and_ledger_flow_on_success(): void
     {
         $user = $this->apiCustomer(5000);
-        $provider = \\Mockery::mock(GongozconceptApi::class);
+        $provider = \Mockery::mock(GongozconceptApi::class);
         $provider->shouldReceive('buyAirtime')->once()->andReturn(['status' => 'successful']);
         app()->instance(GongozconceptApi::class, $provider);
 
@@ -736,7 +736,7 @@ class PublicApiV2Test extends TestCase
     public function test_vtu_api_airtime_ambiguous_provider_result_keeps_debit_and_does_not_refund(): void
     {
         $user = $this->apiCustomer(5000);
-        $provider = \\Mockery::mock(GongozconceptApi::class);
+        $provider = \Mockery::mock(GongozconceptApi::class);
         $provider->shouldReceive('buyAirtime')->once()->andReturn([
             'status' => false,
             'ambiguous' => true,
@@ -764,7 +764,7 @@ class PublicApiV2Test extends TestCase
     public function test_vtu_api_airtime_refunds_only_after_provider_returns_a_definitive_failure(): void
     {
         $user = $this->apiCustomer(5000);
-        $provider = \\Mockery::mock(GongozconceptApi::class);
+        $provider = \Mockery::mock(GongozconceptApi::class);
         $provider->shouldReceive('buyAirtime')->once()->andReturn([
             'status' => false,
             'message' => 'The requested service is unavailable.',
